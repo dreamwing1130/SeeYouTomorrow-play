@@ -430,6 +430,28 @@ function movie(canvas,makePen,kind,cast) {
 module.exports=movie;
 
 },
+"./coats": function(module, require) {
+'use strict';
+
+// The same saved individual keeps its coat in the park, portraits and movies.
+// Each row holds the three possible newcomers for one month, starting at j=3.
+const cats=[
+  ['#f7ad49','#9b502c'], ['#8896aa','#475671'], ['#665278','#393049'],
+  ['#de6731','#903d2b'], ['#bba3a2','#74575a'], ['#393841','#191d27'],
+  ['#f78f27','#a5441e'], ['#646778','#3f4051'], ['#a6784f','#5e3d33'],
+  ['#ffc568','#b96227'], ['#d8bc9c','#846253'], ['#514457','#302338'],
+  ['#cc6323','#85311c'], ['#d5a077','#804431'], ['#79738c','#3d354c']
+];
+const dogs=[
+  ['#edb74d','#a25829'], ['#434052','#ece1ca'], ['#fff1d5','#5f4334'],
+  ['#f3d29b','#995133'], ['#87503d','#4d3541'], ['#fff8e6','#ba8c64'],
+  ['#d78033','#673e33'], ['#88889b','#464358'], ['#8e5433','#ffe4ac'],
+  ['#bc7449','#684037'], ['#535563','#c48154'], ['#f1bf81','#865342']
+];
+
+module.exports={cats,dogs};
+
+},
 "./contact": function(module, require) {
 "use strict";
 const {CAT,WHITE,FISH,SPARROW,PIGEON,ORIOLE,SQUIRREL,dogs,species} = require('./catalog');
@@ -688,10 +710,10 @@ const {CAT,dogs,SPARROW,ORIOLE,FISH,PIGEON,SQUIRREL}=require('./catalog');
 // Risk: 0 low, 1 cumulative, 2 unsuitable. Both risk classes count once.
 const profiles = {
   [CAT]:      [[1,3,1,0,3],[1,0,1,0,0]],
-  dog:        [[2,3,1,1,3],[1,0,1,1,0]],
+  dog:        [[2,3,2,2,3],[1,0,1,1,0]],
   [SPARROW]:  [[3,1,1,2,1],[2,1,1,0,1]],
   [ORIOLE]:   [[0,0,0,3,0],[0,0,0,0,0]],
-  [FISH]:     [[3,2,3,2,1],[2,2,0,1,2]],
+  [FISH]:     [[3,2,3,2,2],[2,2,0,1,2]],
   [PIGEON]:   [[3,2,1,2,1],[2,1,1,0,1]],
   [SQUIRREL]: [[2,1,0,3,1],[2,1,0,0,1]]
 };
@@ -710,13 +732,16 @@ function mealRoll(seed,a,f) {
 function willing(a,f,seed) {
   const rating=interest(a.i,f);
   if (!rating || a.dead || a.stage>=3) return false;
-  if (rating===1 || a.stage===2) {
+  // Dogs and fish keep their appetite until they can no longer eat.
+  // Movement and dietary harm still use their actual condition.
+  const hesitation=dogs.includes(a.i) || a.i===FISH ? 0 : (a.stage||0);
+  if (rating===1 || hesitation===2) {
     const draw=mealRoll(seed,a,f);
     if (rating===1 && draw%3!==0) return false;
-    if (a.stage===2 && draw%2) return false;
+    if (hesitation===2 && draw%2) return false;
   }
   const delay=1+(a.i*5+a.j*7+f.x+f.y)%13;
-  return a.temp || f.age>=delay+(3-rating)*4+(f.spoiled?3:0)+(a.stage||0)*4;
+  return a.temp || f.age>=delay+(3-rating)*4+(f.spoiled?3:0)+hesitation*4;
 }
 function priority(a,f) {
   return Math.hypot(a.x-f.x,a.y-f.y)-interest(a.i,f)*24+(f.spoiled?9:0);
@@ -804,7 +829,7 @@ function settleMonth(s) {
 }
 const signs={
   [CAT]:['牠沒再追著樹影跑了。','牠乾嘔了幾下，縮在原地。','牠側躺著，連抬頭都很費力。'],
-  dog:['牠慢慢走過來，尾巴垂得很低。','牠吐了，聞了聞食物又退開。','牠想站起來，後腳卻撐不住。'],
+  dog:['牠慢慢走過來，尾巴垂得很低。','牠吐了，舔了舔嘴角，又低頭嗅了嗅。','牠想站起來，後腳卻撐不住。'],
   [SPARROW]:['牠跳兩步就停下來。','牠蓬著羽毛，落在同伴後面。','牠留在地上，沒有跟著飛走。'],
   [PIGEON]:['牠走得比平常慢。','牠縮著脖子，羽毛蓬了起來。','牠拍了兩下翅膀，還是沒能起飛。'],
   [ORIOLE]:['今天很少聽見牠的叫聲。','牠停了好久，沒有換枝。','黃鸝落在草地上，沒有再飛起來。'],
@@ -912,8 +937,9 @@ function spawn(state) {
   const animals = [animal(CAT, 79, 144), animal(WHITE, 209, 141)];
   if (state.dogs >= 2) animals.push(animal(BLACK, 276, 133));
   if (state.dogs >= 3) animals.push(animal(SPOTTED, 158, 164));
-  if (h[CAT]) animals.push(animal(CAT, 29, 160, 1));
-  if (h[CAT] > 1) animals.push(animal(CAT, 251, 166, 2));
+  const cats=residents.catCount(state);
+  if (cats>=2) animals.push(animal(CAT, 29, 160, 1));
+  if (cats>=3) animals.push(animal(CAT, 251, 166, 2));
   if (state.m >= 3) animals.push(animal(ORIOLE, 64, 57));
   for (let j = 0; j < 2 + (h[SPARROW] || 0) * 2; j++) animals.push(animal(SPARROW, (j<9?125:31) + j % 3 * 24, 119 + Math.floor(j % 9 / 3) * 18, j));
   for (let j = 0; j < (h[PIGEON] || 0); j++) animals.push(animal(PIGEON, 38 + j % 2 * 185, 121+Math.floor(j/2)*18, j));
@@ -1021,7 +1047,7 @@ function tick(state, world, focused=null, action=null) {
     const fleeing = bird && time < world.flee;
     const food = fleeing ? null : state.drops.filter(f => accepts(a,f,state.seed)).sort((u, v) => eco.priority(a,u)-eco.priority(a,v))[0];
     if (a.i === FISH) {
-      if (!food && a.stage<2 && !a.temp && state.p && world.uncle.left) {
+      if (!food && !a.temp && state.p && world.uncle.left) {
         swim(a,animals,time,world.uncle);
         uncle.feed(a,world.uncle,time);
         continue;
@@ -1280,6 +1306,7 @@ const {purchase,placeFood}=require('./state');
 const {discard,labels,dropLabel}=require('./freshness');
 const uncle=require('./uncle');
 const contact=require('./contact');
+const {meetingKey}=require('./residents');
 const journal=require('./journal');
 const story=require('./story');
 
@@ -1342,14 +1369,14 @@ module.exports=function interactions(game,{ui,view,update,end}) {
       return update('把剩下的食物清乾淨了。');
     }
     const a=pressedAnimal ?? story.target(state,world,x,y);
-    const first=a && !(contact.domestic(a) && a.j>=3 ? state.met['met'+a.i+'/'+a.j] : state.met[a.i]);
+    const first=a && !state.met[meetingKey(a)];
     const line=story.inspect(state,world,x,y,a);
     if (a?.stage || a?.gasp || a?.dead) world.quiet=world.time+35;
     if (!a || a.dead || (contact.domestic(a) && a.stage>=2)) return update(line);
     if (!contact.domestic(a)) action='touch';
     const reply=contact.interact(state,world,a,action,carryDx);
     journal.add(state,'contact',{who:a.i+'/'+a.j,action:{touch:'碰到',watch:'陪伴',pet:'摸摸',hug:'抱起'}[action],fled:!!a.scared});
-    update((first || a.stage || a.gasp ? line : '')+reply);
+    update((first || action==='watch' || a.stage || a.gasp ? line : '')+reply);
     world.quiet=world.time+24;
     view.draw(state,world);
   }
@@ -1421,7 +1448,11 @@ function report(s) {
     } else if(e.type==='discard' || e.type==='buy'){
       choices.push(e.date+' · '+(e.type==='buy'?'買了':'丟棄')+foodName(e));
     } else if(e.type==='arrive'){
-      choices.push(e.date+' · 公園裡新來了'+animalName(e.who));
+      const newcomer=animalName(e.who);
+      let line='公園裡新來了'+newcomer;
+      if(typeof e.previous==='string') line=animalName(e.previous)+'常待的地方，來了'+newcomer;
+      if(e.previous===null) line=newcomer+'第一次來到公園';
+      choices.push(e.date+' · '+line);
     } else if(e.type==='road'){
       choices.push(e.date+' · '+e.line);
     } else if(e.type==='route'){
@@ -1909,6 +1940,11 @@ const catNames=['阿柑','小雨','麻糬','冬瓜','小芋','芝麻','南瓜','
 const dogNames=['阿黃','小墨','點點','阿財','小熊','牛奶','旺來','阿布','球球','阿土','小松','花生'];
 const pet=a=>a.i===CAT || dogs.includes(a.i);
 const replacement=a=>pet(a) && a.j>=3;
+const meetingKey=a=>pet(a) && a.j ? 'met'+key(a) : a.i;
+function catCount(s) {
+  const history=s.done && s.finalResidents || s.h;
+  return Math.min(3,1+(history[CAT]||0));
+}
 function name(a) {
   if(replacement(a)) return (a.i===CAT?catNames:dogNames)[a.j-3];
   return a.i===CAT && a.j?'新來的貓 '+a.j+' 號':species[a.i].name;
@@ -1922,9 +1958,28 @@ const active=(s,a)=>here(s,a) && !s.acute?.[key(a)] && !(s.harmfulMeals?.[key(a)
 function pack(s) {
   return dogs.slice(0,s.dogs).map(i=>current(s,i)).filter(a=>active(s,a));
 }
+function groupSize(s) {
+  return {cats:catCount(s),dogs:s.dogs};
+}
+// A previous ID marks a replacement, null marks growth. Older journals only
+// listed replacements, so the complete arrival count is unknown on migration.
+function arrival(s,a,previous) {
+  const entry={date:s.m+'月',type:'arrive',who:key(a)};
+  if(previous!==undefined) entry.previous=previous;
+  (s.journal??=[]).push(entry);
+}
+function arrivals(s) {
+  const result=[];
+  for(const e of s.journal||[]) {
+    if(e.type!=='arrive' || e.date!==s.m+'月') continue;
+    const [i,j]=e.who.split('/').map(Number);
+    if(pet({i}) && here(s,{i,j})) result.push({i,j,previous:e.previous});
+  }
+  return result;
+}
 // Slot counts still come from the feeding rules. Each vacancy gets a fresh
 // individual ID, leaving the old key in every health, bond and journal record.
-function replenish(s) {
+function replenish(s,before) {
   if(s.m<2 || s.done || s.care) return;
   function fill(i,slot,index) {
     const a=current(s,i,slot);
@@ -1932,14 +1987,21 @@ function replenish(s) {
     const j=3*(s.m-1)+index;
     if(j===a.j || absent(s,i,j)) return;
     (s.successors??={})[i+'/'+slot]=j;
-    (s.journal??=[]).push({date:s.m+'月',type:'arrive',who:i+'/'+j});
+    arrival(s,{i,j},before && key(a));
   }
   if(s.m<=6 && !s.fallen) {
-    for(let n=0;n<Math.min(3,1+(s.h[CAT]||0));n++) fill(CAT,n,n);
+    for(let n=0;n<catCount(s);n++) fill(CAT,n,n);
   }
   if(s.m<=5 && !s.mayRoad) dogs.slice(0,s.dogs).forEach((i,n)=>fill(i,0,n));
+  if(!before) return;
+  function joined(i,slot) {
+    const a=current(s,i,slot);
+    if(!replacement(a) && here(s,a)) arrival(s,a,null);
+  }
+  if(catCount(s)>before.cats) joined(CAT,before.cats);
+  if(s.dogs>before.dogs) joined(dogs[before.dogs],0);
 }
-module.exports={current,name,key,pet,placed,active,pack,replenish,replacement};
+module.exports={current,name,key,pet,placed,active,pack,replenish,replacement,meetingKey,groupSize,catCount,arrivals};
 
 },
 "./roam": function(module, require) {
@@ -2169,6 +2231,7 @@ module.exports={residents,freeze,living,suffocate,fishName,tilapia,eutrophic};
 
 const {koi,tilapia}=require('./pond');
 const school=require('./school');
+const coats=require('./coats');
 const {lift} = require('./roam');
 function sprites({
   R,
@@ -2255,6 +2318,9 @@ function sprites({
       }
       return;
     }
+    const coat=coats.dogs[a.j-3];
+    if(coat) k=coat[0];
+    const pattern=Math.floor(a.j/3);
     if (!a.portrait) oval(x, y + 1, 16, 3, '#779655');
     let h = y - 12 + (a.eat || a.stage>=2 ? 6 : 0);
     R(x - 15, y - 12, 5, 10, k);
@@ -2265,20 +2331,24 @@ function sprites({
       R(x + j, y - 7, 5, 8, k);
       R(x + j, y - 2, 6, 3, i === 2 ? k : w);
     }
-    if (i === 3) R(x - 6, y - 16, 4, 8, w);
-    if(a.j>=3) {
-      const patch=i===1?'#b97548':i===2?'#c28e63':ink;
-      oval(x-7,y-11,4,4,patch);
-      R(x-19,y-16+t,4,4,patch);
-      if(a.j>=6) oval(x-1,y-8,3,2,patch);
+    if (i === 3 && !coat) R(x - 6, y - 16, 4, 8, w);
+    if(coat) {
+      const patch=coat[1];
+      R(x-19,y-16+t,4,4,pattern%2 ? w : patch);
+      if(pattern===2 || pattern===4) oval(x-3,y-13,8,4,patch);
+      else oval(x-8,y-11,4,4,patch);
+      if(pattern===3 || a.j===5) oval(x-1,y-7,3,3,patch);
+      if(pattern===4) R(x-7,y-16,3,10,w);
     }
     oval(x + 8, h - 4, 10, 9, k);
     for (let j of [0, 12]) {
-      R(x + j, h - 16, 5, i ? 10 : 7, i === 3 ? ink : k);
+      const ear=coat ? (j===0 || pattern===3 ? coat[1] : k) : i===3 ? ink : k;
+      R(x + j, h - 16, 5, 10, ear);
       R(x + j + 1, h - 15, 2, 4, '#e99781');
       R(x + j + 2, h - 6, 2, 3, ink);
+      if(coat && i===2) R(x+j+2,h-6,1,1,w);
     }
-    oval(x + 9, h, 5, 3, i === 2 ? '#80726e' : w);
+    oval(x + 9, h, 5, 3, i === 2 && !coat ? '#80726e' : w);
     R(x + 8, h - 2, 3, 2, ink);
     if (a.love > time) {
       R(x - 3, y - 36, 4, 5, '#e65453');
@@ -2292,6 +2362,8 @@ function sprites({
       w = '#fff6d9',
       r = '#b14b23';
     if (i === 0) {
+      const coat=coats.cats[a.j-3],pattern=Math.floor(a.j/3);
+      if(coat) [o,r]=coat;
       const low=a.crouch || 0, reach=a.reach || 0;
       if (!a.portrait) oval(x, y, 16, 2, '#799750');
       for (let j = 0; j < 19; j++) {
@@ -2309,9 +2381,10 @@ function sprites({
         }
       } else for (let j of [-11, -5, 1, 7]) R(x + j + (j < 0 ? a.foot : -a.foot), y - 3, 5, 4, w);
       for (let j of [-12, -8, -4]) R(x + j, y - 16+low*4, 2, 5, r);
-      if(a.j>=3) {
-        oval(x-8,y-8+low*2,5,3,w);
-        if(a.j>=6) oval(x-12,y-11+low*2,2,2,w);
+      if(coat) {
+        if(pattern%2) oval(x-8,y-8+low*2,5,3,w);
+        if(pattern===2 || pattern===3) oval(x-11,y-11+low*2,4,4,r);
+        if(pattern>=4) R(x-11,y-16+low*2,4,12,w);
       }
       let v = y - 17 + low*7 - (a.look||0)*3 + (a.eat || a.stage>=2 ? 5 : 0);
       for (let j = 0; j < 9; j++) for (let z of [-1, 1]) {
@@ -2320,6 +2393,7 @@ function sprites({
       }
       oval(x + 5, v, 11, 8, o);
       for (let j of [2, 5, 8]) R(x + j, v - 8, 1, 4, r);
+      if(pattern===2 || pattern===5) R(x+4,v-7,3,10,w);
       for (let z of [-1, 1]) {
         R(x + 4 + z * 5, v - 2, 3, 4, b);
         R(x + 4 + z * 5, v - 2, 1, 1, w);
@@ -2381,7 +2455,7 @@ const {
   CAT
 } = require('./catalog');
 const eco=require('./ecology');
-const {replenish}=require('./residents');
+const {replenish,groupSize}=require('./residents');
 const summer=require('./summer');
 const {ageInventory,labels}=require('./freshness');
 function start(seed = Math.floor(Math.random() * 0x100000000)) {
@@ -2437,7 +2511,7 @@ function bite(state, food, id) {
   if (dogs.includes(id)) state.fed = true;
   if (id === CAT || dogs.includes(id)) state.met['fed' + id] = true;
 }
-function beginNext(state) {
+function beginNext(state,before) {
   if (state.fed && state.dogs < dogs.length) state.dogs++;
   ageInventory(state);
   state.m++;
@@ -2446,7 +2520,7 @@ function beginNext(state) {
   state.drops = [];
   state.p = 0;
   state.fed = false;
-  replenish(state);
+  replenish(state,before);
 }
 // The three-month build already saved the March photos, visits and losses.
 // Its last settlement cleared the fed flag without opening the next month.
@@ -2459,6 +2533,7 @@ function resumeMarch(state) {
 }
 function advance(state, pair) {
   if (state.done || (state.m===6 && !state.care)) return false;
+  const before=groupSize(state);
   state.photos.push(pair);
   // Final photos and the settled park use this month's residents. Recruitment
   // from this visit belongs to the next month, beyond the current trial.
@@ -2468,7 +2543,7 @@ function advance(state, pair) {
   eco.settleMonth(state);
   state.done = state.m === months.length;
   if (state.m===6) summer.resolve(state);
-  if (!state.done) beginNext(state);
+  if (!state.done) beginNext(state,before);
   else state.fed=false;
   return true;
 }
@@ -2660,23 +2735,18 @@ function inspect(state, world, x, y, a=target(state,world,x,y)) {
   if (clue) return clue;
   if (!a) return state.p ? '樹影在水面輕輕晃動。' : '草叢裡傳來細細的沙沙聲。';
   const symptom=eco.observe(a);
-  if (symptom) return symptom;
+  if (symptom) return residents.pet(a) ? symptom.replace(/^牠/,residents.name(a)) : symptom;
   const id = a.i;
   if (id !== ORIOLE) a.hold = world.time + 19;
-  if (residents.replacement(a)) {
-    const marker='met'+residents.key(a);
-    if(state.met[marker]) return residents.name(a)+'抬起頭來看你。';
+  const marker=residents.meetingKey(a);
+  if (!state.met[marker]) {
     state.met[marker]=true;
-    return '是隻沒見過的'+(id===CAT?'貓':'狗')+'。「就叫你'+residents.name(a)+'吧。」';
-  }
-  if (id === CAT && a.j) return '長椅旁多了一隻陌生的貓。';
-  if (!state.met[id]) {
-    state.met[id] = true;
+    if (residents.replacement(a)) return '是隻沒見過的'+(id===CAT?'貓':'狗')+'。「就叫你'+residents.name(a)+'吧。」';
+    if (id===CAT && a.j) return residents.name(a)+'從長椅下探出頭來。';
     if (id===BLACK && eco.absent(state,WHITE,0)) return '「你是新來的吧？就叫你小黑好了。」';
     return first[id];
   }
-  if (id !== CAT && !dogs.includes(id)) return first[id];
-  return species[id].name + '抬起頭來看你。';
+  return residents.pet(a) ? residents.name(a)+'抬起頭來看你。' : first[id];
 }
 function feeding({
   animal,
@@ -2687,10 +2757,22 @@ function feeding({
   const line=name + '吃了一口' + (food.spoiled ? dropLabel(food.i) : foods[food.i].name) + '。';
   return line+eco.observe(animal);
 }
+function newFaces(state) {
+  const arrivals=residents.arrivals(state);
+  if(arrivals.some(a=>a.previous===undefined)) return '長椅旁有了新面孔。';
+  const cats=arrivals.filter(a=>a.i===CAT).length;
+  const count=n=>['','一','兩','三'][n]||n;
+  const parts=[];
+  if(cats) parts.push(count(cats)+'隻陌生的貓');
+  if(arrivals.length>cats) parts.push(count(arrivals.length-cats)+'隻陌生的狗');
+  return parts.length ? '長椅旁來了'+parts.join('和')+'。' : '';
+}
 function loss(state) {
   const names=[];
+  let petLost=false;
   for(const id of state.newlyLost||[]) {
     const [i,j]=id.split('/').map(Number);
+    if(residents.pet({i})) petLost=true;
     names.push(i===FISH ? require('./school').fishName(j) : residents.pet({i}) ? residents.name({i,j}) : i===ORIOLE && j ? '黃鸝幼鳥' : species[i].name);
   }
   if (!names.length) return '';
@@ -2703,10 +2785,12 @@ function loss(state) {
     const line='阿伯望著池面，低聲說'+uncle.redLine;
     return names.length===1 ? line : groups.join('、')+'死了。'+line;
   }
-  return groups.join('、')+'死了。'+(names.length===1?'牠再也不會來了。':'今天，公園裡安靜了一些。');
+  const farewell=groups.join('、')+'死了。'+(names.length===1?'牠再也不會來了。':'今天，公園裡安靜了一些。');
+  return farewell+(petLost && !state.done ? newFaces(state) : '');
 }
 function monthly(state) {
-  if (loss(state)) return loss(state);
+  const notice=loss(state);
+  if (notice) return notice;
   if (!state.done && state.m===3 && eco.absent(state,ORIOLE,0)) return '樹梢間只剩下風吹動葉子的聲音。';
   if (state.done) return '六月的風把樹葉吹得沙沙響。明天見。';
   if (state.m>=4) return summer.intro(state);
@@ -2832,15 +2916,15 @@ function illustrate(pen,s,scene) {
     }
     return;
   }
-  const dogs=summer.pack(s).map(a=>a.i);
   if (scene==='road') {
     R(0,101,320,79,'#666778');R(0,103,320,4,'#ffdfae');
     for(let n=0;n<5;n++) R(n*72,166,49,3,'#fff2cc');
     pen.scaled(61,-122,2.4,zoom=>scooter(zoom,0));
     for(let j=0;j<3;j++) R(86+j*5,134+j*4,21-j*5,2,'#b1acac');
-    dogs.forEach((id,n)=>{
+    const dogs=s.mayRoad?.dogs || summer.pack(s);
+    dogs.forEach((dog,n)=>{
       const x=145+n*64,y=146+(n%2)*12;
-      oval(x,y,26,3,'#484957');actor(id,x,y,1.45,{left:true,moving:true,phase:1.2+n*3});
+      oval(x,y,26,3,'#484957');actor(dog.i,x,y,1.45,{j:dog.j,left:true,moving:true,phase:1.2+n*3});
     });
     return;
   }
@@ -2865,7 +2949,7 @@ function illustrate(pen,s,scene) {
       R(203+j*2+(j*7%21),110+j*2,8,1,'#f9d983');
     }
     if(scene==='hunt') {
-      actor(CAT,120,89,2.15,{reach:1});
+      actor(CAT,120,89,2.15,{j:s.huntCast?.cat.j??0,reach:1});
       actor(ORIOLE,195,91,2.5,{left:true,moving:true,phase:1});
     } else {
       actor(ORIOLE,85,95,2.55);
@@ -2886,7 +2970,10 @@ function illustrate(pen,s,scene) {
   for(let j=0;j<12;j++) R(202+j,128+j,46-j*2,2,j%2?'#855133':'#c18043');
   for(let j=0;j<13;j++) R(186+(j*17%74),137+(j*17%15),7,1,'#935539');
   for(let j=0;j<12;j++) R(171+j,134-j,Math.min(6,13-j),3,j<3?'#422f39':'#ffdf27');
-  if(scene==='carry') actor(dogs[0],112,154,1.9,{eat:true});
+  if(scene==='carry') {
+    const dog=s.huntCast ? s.huntCast.dog : summer.pack(s)[0];
+    if(dog) actor(dog.i,112,154,1.9,{j:dog.j,eat:true});
+  }
   else {
     for(const x of [135,158]) {
       oval(x,151,9,6,'#be8d4c');oval(x+4,146,5,5,'#dfbe69');
@@ -2900,6 +2987,7 @@ module.exports={park,illustrate,scooter};
 "./summer-ui": function(module, require) {
 'use strict';
 const summer=require('./summer');
+const {loss}=require('./story');
 const renderer=require('./renderer');
 const titles={...summer.routes,hunt:'樹幹後面',fall:'望遠鏡',carry:'草地上',rescue:'救傷站',flight:'再往旁邊一點',road:'路口',dusk:'傍晚'};
 
@@ -2961,7 +3049,9 @@ module.exports=function summerUI({dialog,element,button,show,host}) {
   function decide(state,world,choose) {
     const pets=summer.eligible(world);
     const noPets=!pets.length;
+    const notice=loss(state);
     const menu=()=>show(element('small','六月　／　長椅旁'),element('h2','公告欄上的聯絡單'),
+      ...(notice?[element('p',notice)]:[]),
       element('p',noPets?'公園裡已經沒有能安排安置的貓狗了。阿姨陪你坐了一會兒。':summer.farewell(state)),
       ...(noPets?[]:[element('p',pets.map(summer.name).join('、')+'還在公園裡。')]),
       button(summer.routes.street,()=>confirm('street')),
@@ -3042,7 +3132,7 @@ const references=[
   ['東森新聞｜竹北狗群追車','https://news.ebc.net.tw/news/living/393145'],
   ['公視｜犬隻與機車事故','https://news.pts.org.tw/article/819860']
 ];
-const {key,pet,name,placed,pack,current,active}=require('./residents');
+const {key,pet,name,placed,pack,current,active,catCount}=require('./residents');
 const eligible=w=>w.animals.filter(a=>pet(a) && !a.dead && !a.temp && a.stage<3);
 function choose(s,w,route,adoptee) {
   if(s.done || s.m!==6 || s.care || !Object.hasOwn(routes,route)) return false;
@@ -3091,7 +3181,7 @@ function startRoad(s) {
   return true;
 }
 function farewell(s) {
-  const nearby=pack(s)[0] || [0,1,2].slice(0,1+(s.h[CAT]||0)).map(j=>current(s,CAT,j)).find(a=>active(s,a));
+  const nearby=pack(s)[0] || Array.from({length:catCount(s)},(_,j)=>current(s,CAT,j)).find(a=>active(s,a));
   if(s.care?.animals.length) return '「前幾天來，還是會下意識叫一聲『'+name(s.care.animals[0])+'』。」阿姨笑了一下，低頭摸著膝蓋。';
   if(!nearby) return '阿姨摸了摸長椅邊空著的位子。「以前這裡很熱鬧的。」';
   return '「每次來，'+name(nearby)+'都會跑到我腳邊。」阿姨低下頭。「以後要是看不到牠，我會很想牠的。」';
