@@ -142,7 +142,7 @@ dialog img {
       <button id="shop">購買</button>
       <button id="feed">餵食</button>
       <button id="album">相簿</button>
-      <button id="end">月末回顧</button>
+      <button id="end">進入下一月</button>
     </nav>
   </main>
   <dialog id="d"></dialog>
@@ -390,9 +390,10 @@ const journal=require('./journal');
 
 const {
   foods,
-  allowance
+  allowance,
+  months
 } = require('./catalog');
-const {labels,ids,canVisit}=require('./freshness');
+const {labels,ids}=require('./freshness');
 function dialogs(doc) {
   const dialog = doc.getElementById('d');
   const slide = doc.getElementById('slide');
@@ -416,7 +417,7 @@ function dialogs(doc) {
     dialog.replaceChildren(...children, back);
     dialog.showModal();
   }
-  function inventory(state, shop, choose, tomorrow, discard) {
+  function inventory(state, shop, choose, discard) {
     const title = element('h3', shop ? '購買　NT$ ' + state.money : '餵食');
     const rows = foods.flatMap(({
       name,
@@ -439,13 +440,8 @@ function dialogs(doc) {
       }
     }
     if (!rows.length) rows.push(element('p','手邊沒有食物了。可以到「購買」補充。'));
-    const note=element('small', shop ? '每月有 '+allowance+' 元和一份吐司邊。' : '隔天吐司邊會過期、乾飼料會受潮，水果會壞掉。');
-    if (!shop && canVisit(state)) {
-      const visit=button('隔天再來',()=>show(
-        element('p','要等到明天再來嗎？吐司邊、乾飼料、水果和已開封的罐頭會變質。預算和早餐要到下個月才補充。'),
-        button('前往隔天',tomorrow)));
-      show(title,...rows,note,element('br'),visit);
-    } else show(title,...rows,note);
+    if (shop) rows.push(element('small','每月有 '+allowance+' 元和一份吐司邊。'));
+    show(title,...rows);
   }
   function photo(url) {
     const img = element('img');
@@ -454,10 +450,14 @@ function dialogs(doc) {
   }
   function album(photos) {
     const pages = photos.flatMap((pair, i) => [element('p', i + 1 + ' 月'), ...pair.map(photo)]);
-    show(element('h3', '相簿'), ...(pages.length ? pages : ['月末回顧後，照片會留在這裡。']));
+    show(element('h3', '相簿'), ...(pages.length ? pages : ['每月結束後，照片會留在這裡。']));
   }
-  function confirmMonth(done, action) {
-    show(element('p', done ? '三月結束了。明天見。重新開始會清除本輪相簿和選擇紀錄。' : '結束本月？地上的食物會留在照片裡，沒用完的吐司邊、乾飼料和水果會變質。'), button(done ? '重新開始' : '開始回顧', action));
+  function confirmMonth(state, action) {
+    if (state.done) return show(element('p','三月結束了。明天見。重新開始會清除本輪相簿和選擇紀錄。'),button('重新開始',action));
+    const last=state.m===months.length;
+    const text=last ? '三月是試玩的最後一個月。看完本月照片後，會顯示結局。'
+      : '進入'+months[state.m]+'前，會先留下本月的照片。剩下的吐司邊會過期、乾飼料會受潮，水果會壞掉。';
+    show(element('p',text),button(last?'查看結局':'進入下一月',action));
   }
   function ending(state,restart) {
     const {losses,choices}=journal.report(state);
@@ -1216,7 +1216,7 @@ const {
 } = require('./flock');
 const gestures=require('./gestures');
 const contact = require('./contact');
-const {nextDay,discard,labels,dropLabel}=require('./freshness');
+const {discard,labels,dropLabel}=require('./freshness');
 const story = require('./story');
 const storage = require('./storage');
 const renderer = require('./renderer');
@@ -1232,7 +1232,7 @@ function mount(doc, host) {
   let selected = null;
   function update(text) {
     get('date').textContent = state.done ? months[state.m - 1] + ' · 完' : state.m + '月' + (state.day || 1) + '日';
-    get('end').textContent=state.done?'結局回顧':'月末回顧';
+    get('end').textContent=state.done?'結局回顧':'進入下一月';
     get('cash').textContent = 'NT$ ' + state.money;
     get('place').textContent = state.p ? '街角池塘' : '公園廣場';
     get('pond').style.visibility = state.p ? 'hidden' : 'visible';
@@ -1283,14 +1283,6 @@ function mount(doc, host) {
         selected = {id,spoiled,name:spoiled ? labels[id] : foods[id].name};
         update('點地面或池水放下' + selected.name + '。點上方天空取消。');
       }
-    }, () => {
-      const changed=nextDay(state);
-      if (!changed) return;
-      selected=null;
-      world=spawn(state);
-      world.quiet=35;
-      update(story.loss(state) || (changed.length ? '隔天午後。'+changed.join('、')+'。可以在「餵食」選用或丟棄。' : '隔天午後，你又來到公園。'));
-      view.draw(state,world);
     }, id => {
       if (selected?.spoiled && selected.id===id) selected=null;
       if (discard(state,id)) update('丟掉了一份'+labels[id]+'。');
@@ -1336,14 +1328,14 @@ function mount(doc, host) {
     view.draw(state,world);
   }
   function ending() {
-    ui.ending(state,()=>ui.confirmMonth(true,()=>{
+    ui.ending(state,()=>ui.confirmMonth(state,()=>{
       if (store.clear()) host.location.reload();
       else get('msg').textContent='無法清除存檔，請檢查瀏覽器儲存權限。';
     }));
   }
   function end() {
     if (state.done) return ending();
-    ui.confirmMonth(false, () => {
+    ui.confirmMonth(state, () => {
       selected = null;
       const pair = view.capture(state, world);
       advance(state, pair);
@@ -1372,7 +1364,7 @@ function mount(doc, host) {
   bind('feed',()=>inventory(false));
   bind('album',()=>ui.album(state.photos));
   bind('end',end);
-  update(story.loss(state) || (state.done ? '三月試玩結束。可以翻閱相簿，或點月末回顧重新開始。' : '輕點貓狗陪牠，左右滑摸摸，長按半秒再拖動抱起。其他動物一碰就會逃開。'));
+  update(story.loss(state) || (state.done ? '三月試玩結束。可以翻閱相簿，或點「結局回顧」重新開始。' : '輕點貓狗陪牠，左右滑摸摸，長按半秒再拖動抱起。其他動物一碰就會逃開。'));
   view.draw(state, world);
   marchOpening();
   host.setInterval(() => {
