@@ -293,7 +293,9 @@ function talk(s,p,id){
       p?'你們看著水紋散開。阿伯這次沒急著伸手。':'阿姨慢慢把袋子放下，跟你一起聽樹葉的聲音。',
       '「那個騎車的人……不知道傷好了沒。」阿姨望著路口。'][id];
   }
-  journal.add(s,'talk',{line:people[p]+' · '+actionLabel(p,id)+'　'+reply});
+  // Choice 4 can be declined. Record the result when it is known.
+  const result=p===1 && id===4 ? {pondPromise:a.stop[1]} : {};
+  journal.add(s,'talk',{line:people[p]+' · '+actionLabel(p,id)+'　'+reply,...result});
   return reply;
 }
 function breakPromise(s,p){
@@ -2411,29 +2413,44 @@ module.exports=function monthFlow(game,{doc,host,store,ui,view,update}) {
 const cache=new WeakMap();
 function recovery(s) {
   const a=s.autumn;
-  if(!a?.stop?.[1] || a.talks?.['1/1']!==4) return null;
+  if(!a?.stop?.[1]) return null;
   const log=s.journal || [];
   const last=cache.get(s);
-  if(last && last.log===log && last.length===log.length && last.m===s.m) return last.value;
-
-  const fed=new Set();
-  let agreed=false;
+  if(last && last.visits===a && last.log===log && last.length===log.length && last.m===s.m) return last.value;
+  const value=replay(s.m,a.talks,log);
+  cache.set(s,{m:s.m,visits:a,log,length:log.length,value});
+  return value;
+}
+function outcome(e) {
+  if(typeof e.pondPromise==='boolean') return e.pondPromise;
+  // Before explicit outcomes, the saved reply distinguished a real promise
+  // from a declined invitation. Never grant one for the question alone.
+  if(typeof e.line!=='string') return;
+  if(e.line.includes('阿伯收起袋子。「好，明天就來走走。」')) return true;
+  if(e.line.startsWith('阿伯 · 「明天一起空手來？」') && e.line.includes('啊你自己不是也在餵')) return false;
+}
+function replay(month,talks,log) {
+  const fed=new Set(),replies=new Map();
   for(const e of log) {
-    if(e.date==='1月' && e.type==='talk') agreed=true;
-    if(e.type!=='place' || e.place!==1) continue;
-    // A refused invitation also has choice ID 4. Only January's uncle
-    // can have a conversation that month, and it must precede feeding.
-    if(e.date==='1月' && !agreed) return null;
-    fed.add(e.date);
+    if(e.type!=='talk' && !(e.type==='place' && e.place===1)) continue;
+    const m=Number(/^(\d{1,2})月/.exec(e.date)?.[1]);
+    if(!(m>=1 && m<=month)) continue;
+    if(e.type==='place') fed.add(m);
+    else {
+      const accepted=outcome(e);
+      if(accepted!==undefined) replies.set(m,accepted);
+    }
   }
-  // Breaking a promise during the conversation month resumes the uncle's
-  // feeding. Do not credit the intervening months before a renewed promise.
-  let since=s.m;
-  while(since>1 && a.talks[since+'/1']!==4) since--;
+  // Fall back to the original option index only for incomplete journals.
+  const promised=m=>replies.get(m) ?? (talks?.[m+'/1']===4 && !fed.has(m));
+  if(!promised(1)) return null;
+  // A renewed promise starts a new recovery after the previous one broke.
+  let since=1;
+  for(let m=2;m<=month;m++) if(promised(m)) since=m;
   let stage=1,clean=0,streak=0,bloomed=false;
-  for(let m=since;m<s.m;m++) {
+  for(let m=since;m<month;m++) {
     if(stage===6) bloomed=true;
-    if(fed.has(m+'月')) {
+    if(fed.has(m)) {
       clean=0;
       if(++streak>1) stage=Math.max(0,stage-1);
     } else {
@@ -2442,9 +2459,7 @@ function recovery(s) {
       stage=Math.min(6,stage+1);
     }
   }
-  const value={stage,clean,streak,bloomed,fed:fed.has(s.m+'月')};
-  cache.set(s,{m:s.m,log,length:log.length,value});
-  return value;
+  return {stage,clean,streak,bloomed,fed:fed.has(month),since,fedMonths:[...fed]};
 }
 function rested(s) {
   const r=recovery(s);
@@ -3025,6 +3040,7 @@ module.exports={residents,freeze,living,suffocate,fishName,tilapia,eutrophic};
 'use strict';
 const {months}=require('./catalog');
 const journal=require('./journal');
+const wetland=require('./wetland');
 
 module.exports=function settingsUI({element,button,present,show,photo,summerUI}) {
   // Reserved for a future player. No audio, network or save dependencies.
@@ -3068,6 +3084,15 @@ module.exports=function settingsUI({element,button,present,show,photo,summerUI})
       if(month===5 && s.mayRoad?.read) page.append(button('重看五月新聞',()=>summerUI.road(s,back,'回到五月回顧')));
       if(month===6 && s.epilogue?.length) page.append(button('重看六月',()=>summerUI.pages(s,back,true)));
       if(s.done) page.append(button('年度紀錄',ending));
+      if(month===s.m && !s.done) {
+        const note=wetland.recap(s);
+        if(note) {
+          const pond=element('article');
+          pond.className='ledger';
+          pond.append(element('strong','街角池塘'),element('p',note));
+          page.append(pond);
+        }
+      }
       const pair=s.photos[month-1];
       if(pair) {
         pair.forEach((url,i)=>{
@@ -4463,6 +4488,7 @@ module.exports=draw;
 'use strict';
 const {water}=require('./ecology');
 const {recovery}=require('./pond-history');
+const {months}=require('./catalog');
 const journal=require('./journal');
 
 // Visitors are observed at a distance. Keep them out of the resident slots,
@@ -4538,7 +4564,8 @@ function observe(s,id) {
 }
 function arrival(s) {
   const f=frame(s);
-  if(!f) return '';
+  if(!f) return recovery(s)?.stage===0 && water(s)<2 ?
+    '阿伯望著空蕩蕩的淺灘。「前陣子還有鳥來，今天連岸邊的嫩芽都不見了。」' : '';
   if(f.winter && s.m>=11 && f.stage>=2) return '淺灘上又有了那道長長的影子。阿伯朝你比了個「噓」。';
   if(f.lotus==='pod') return '風吹過乾了的荷葉，蓮蓬跟著晃了一下。';
   return ['','阿伯兩手空空，指著岸邊剛探出頭的嫩芽。',
@@ -4560,7 +4587,21 @@ function remark(s) {
     '你猜哪朵會先開？我猜左邊那朵。',
     '兩邊都開了。你要是早一點來，還看得到花瓣上的露水。'][f.stage];
 }
-module.exports={frame,hit,observe,arrival,remark};
+// This summary is for the current visit only. Older recaps keep their
+// original photos and dialogue, even when an agreement was reconstructed.
+function recap(s) {
+  if(!s.autumn?.stop[1] || s.autumn.crisis || s.autumn.empty) return '';
+  const r=recovery(s);
+  if(!r) return '阿伯已經停餵。這輪沒有一月約好空手來的紀錄。';
+  const renewal=r.since>1?'，'+months[r.since-1]+'重新約好':'';
+  const dates=r.fedMonths.map(m=>months[m-1]).join('、');
+  const history='一月和阿伯約好空手來'+renewal+'。'+
+    (dates?'你在'+dates+'往池裡放過食物。':'目前沒有你的池塘投餵紀錄。');
+  if(water(s)>=2) return history+'池水優養化，水鳥暫時離開了。';
+  if(!r.stage) return history+'連續投餵後，水鳥暫時離開了。完整停餵一個月，岸邊就會再長出嫩芽。';
+  return history;
+}
+module.exports={frame,hit,observe,arrival,remark,recap};
 
 }
   };
