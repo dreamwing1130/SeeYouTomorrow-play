@@ -284,11 +284,11 @@ function talk(s,p,id){
     if(p===1 || a.trust[p]>=1 || s.m===12){
       a.stop[p]=true;
       if(s.m===12) reply=p?'阿伯把袋口摺了兩摺。「好。明年，咱們來散步就好。」':'阿姨把紙袋收進提袋。「好。那你明天還來陪我坐喔。」';
-      else reply=p?'阿伯收起袋子。「好，明天就來走走。」':'阿姨點點頭。「那你明天還來陪我坐坐喔。」';
-    } else reply='「再讓我想想。」對方把袋子抱得更緊了。';
+      else reply=p?'阿伯收起袋子。「好，明天就來走走。」':'阿姨點點頭。「希望不要再有動物死了。」';
+    } else reply='「那他們餓了怎麼辦？」對方把袋子抱得更緊了。';
   } else {
     a.trust[p]++;
-    reply=[p?'「退休以後，只有牠們知道我幾點出門。」':'「我一個人吃早餐，總會順手多留一份。」',
+    reply=[p?'「退休以後，只有牠們知道我幾點出門。」':'「他們以前瘦瘦的，很可憐啊。」',
       p?'阿伯把照片湊近。「這是同一個地方喔？」':'阿姨指著照片。「我還記得那天坐在這裡。」',
       p?'你們看著水紋散開。阿伯這次沒急著伸手。':'阿姨慢慢把袋子放下，跟你一起聽樹葉的聲音。',
       '「那個騎車的人……不知道傷好了沒。」阿姨望著路口。'][id];
@@ -837,6 +837,8 @@ const {CAT,WHITE,FISH,SPARROW,PIGEON,ORIOLE,SQUIRREL,dogs,species} = require('./
 const {stride} = require('./roam');
 const domestic = a => a.i===CAT || dogs.includes(a.i);
 const bird = a => [SPARROW,PIGEON,ORIOLE].includes(a.i);
+// An immobilized bird can still be inspected, but cannot start or resume flight.
+const canInteract = a => !a.dead && !(domestic(a) && a.stage>=2) && !(bird(a) && a.stage>=3);
 const key = a => a.i + '/' + a.j;
 const {name,replacement}=require('./residents');
 function level(s,a) {
@@ -872,6 +874,7 @@ function carryX(a,dx) {
   return Math.max(margin,Math.min(320-margin,a.x+dx));
 }
 function interact(s,w,a,action,carryDx=0) {
+  if (!canInteract(a)) return '';
   const who = name(a);
   if (domestic(a) && action === 'watch') {
     const seen = a.temp ? a.watched : s.met['watch'+key(a)];
@@ -914,7 +917,7 @@ function interact(s,w,a,action,carryDx=0) {
 }
 function retreat(a,time) {
   if (!a.scared) return false;
-  if (a.dead) {
+  if (!canInteract(a)) {
     a.scared=0;
     return false;
   }
@@ -936,7 +939,7 @@ function retreat(a,time) {
   if (returning && d<=speed) a.scared=0;
   return true;
 }
-module.exports={domestic,carryX,acceptsTouch,level,meal,hint,interact,retreat,name};
+module.exports={domestic,canInteract,carryX,acceptsTouch,level,meal,hint,interact,retreat,name};
 
 },
 "./dialogs": function(module, require) {
@@ -1143,14 +1146,14 @@ const {CAT,dogs,SPARROW,ORIOLE,FISH,PIGEON,SQUIRREL}=require('./catalog');
 // Story parameters, not measured probabilities, doses or diagnoses.
 // Columns: toast, kibble, fish pellets, fruit, canned food.
 // Interest: 0 ignore, 1 sample occasionally, 2 eat, 3 actively seek.
-// Risk: 0 low, 1 cumulative, 2 unsuitable. Both risk classes count once.
+// Risk: 0 low, 1 cumulative, 2 unsuitable. Both add one point when fresh.
 const profiles = {
   [CAT]:      [[1,3,1,0,3],[1,0,1,0,0]],
   dog:        [[2,3,2,2,3],[1,0,1,1,0]],
   [SPARROW]:  [[3,1,1,2,1],[2,1,1,0,1]],
-  [ORIOLE]:   [[0,0,0,3,0],[0,0,0,0,0]],
+  [ORIOLE]:   [[0,0,0,3,2],[0,0,0,0,0]],
   [FISH]:     [[3,2,3,2,2],[2,2,0,1,2]],
-  [PIGEON]:   [[3,2,1,2,1],[2,1,1,0,1]],
+  [PIGEON]:   [[3,2,2,2,1],[2,1,1,0,1]],
   [SQUIRREL]: [[2,1,0,3,1],[2,1,0,0,1]]
 };
 const profile=id=>profiles[dogs.includes(id)?'dog':id];
@@ -1171,9 +1174,12 @@ function willing(a,f,seed) {
   // Dogs and fish keep their appetite until they can no longer eat.
   // Movement and dietary harm still use their actual condition.
   const hesitation=dogs.includes(a.i) || a.i===FISH ? 0 : (a.stage||0);
-  if (rating===1 || hesitation===2) {
+  const cannedForOriole=a.i===ORIOLE && f.i===4;
+  if (rating===1 || cannedForOriole || hesitation===2) {
     const draw=mealRoll(seed,a,f);
     if (rating===1 && draw%3!==0) return false;
+    // Use the top two bits for 75%, independently of the illness bit below.
+    if (cannedForOriole && (draw>>>30)===3) return false;
     if (hesitation===2 && draw%2) return false;
   }
   const delay=1+(a.i*5+a.j*7+f.x+f.y)%13;
@@ -1234,10 +1240,12 @@ function eat(s,a,f) {
   seen.push(who);
   const acute=dogs.includes(a.i) && f.i===3;
   const risk=acute?'acute':f.spoiled?'spoiled':profile(a.i)[1][f.i]?'diet':null;
-  journal.foodEvent(s,'eat',f,{who,risk});
+  // Only new spoiled servings carry the extra point. Never rescore old saves.
+  const harm=f.spoiled?2:1;
+  journal.foodEvent(s,'eat',f,{who,risk,...(f.spoiled?{harm}:{})});
   if (!risk) return;
   const counts=s.harmfulMeals ??= {};
-  counts[who]=(counts[who]||0)+1;
+  counts[who]=Math.min(3,(counts[who]||0)+harm);
   if (acute) (s.acute ??= {})[who]=true;
   refresh(s,a);
 }
@@ -1392,7 +1400,11 @@ function spawn(state) {
   }
   const present=state.autumn?.empty?[]:animals.filter(a=>
     (!state.autumn?.crisis || residents.pet(a)) && !eco.absent(state,a.i,a.j) && !summer.placed(state,a));
-  for(const a of present) eco.refresh(state,a);
+  for(const a of present) {
+    eco.refresh(state,a);
+    // Reload a fallen oriole on the ground, not back on its branch.
+    if(a.i===ORIOLE && a.stage>=3) a.y=120;
+  }
   return {
     animals:present,
     patches:require('./habitat').patches(state),
@@ -1871,7 +1883,7 @@ module.exports=function interactions(game,{ui,view,update,end}) {
     const {world}=game;
     if (state.done || game.selected || foodAt(x,y)>=0) return null;
     const a=story.target(state,world,x,y);
-    return a && !a.dead && (!contact.domestic(a) || !(a.stage>=2)) ? a : null;
+    return a && contact.canInteract(a) ? a : null;
   }
   function interact(x,y,action,carryDx,pressedAnimal) {
     const {world}=game;
@@ -1911,7 +1923,7 @@ module.exports=function interactions(game,{ui,view,update,end}) {
     const first=a && !state.met[meetingKey(a)];
     const line=story.inspect(state,world,x,y,a);
     if (a?.stage || a?.gasp || a?.dead || a?.frail) world.quiet=world.time+35;
-    if (!a || a.dead || (contact.domestic(a) && a.stage>=2)) return update(line);
+    if (!a || !contact.canInteract(a)) return update(line);
     if (!contact.domestic(a)) action='touch';
     const reply=contact.interact(state,world,a,action,carryDx);
     journal.add(state,'contact',{who:a.i+'/'+a.j,action:{touch:'碰到',watch:'陪伴',pet:'摸摸',hug:'抱起'}[action],fled:!!a.scared});
@@ -2025,10 +2037,17 @@ function report(s) {
   }
   const losses=Array.from(deaths.values(),d=>{
     let lines=[];
+    let reason=reasons[d.cause]||'死因未記錄';
+    let points=0;
     if(d.line) lines=[d.line];
     else if(d.cause==='oxygen') lines=d.water || [];
     else {
       const affected=(meals.get(d.who)||[]).filter(e=>d.cause==='acute'?e.risk==='acute':e.risk);
+      if(d.cause==='repeat'){
+        // Spoiled food in earlier saves counted once, just like fresh food.
+        points=affected.reduce((sum,e)=>sum+(e.harm??1),0);
+        if(points>affected.length) reason='飲食不適累積達 3 點';
+      }
       lines=affected.map(e=>{
         const placed=portions.get(e.serial);
         const earlier=placed && placed.date!==e.date ? '（'+placed.date+'放下）':'';
@@ -2036,9 +2055,9 @@ function report(s) {
         return e.date+' · '+location(e)+'　吃了'+foodName(e)+earlier+'，'+risk+'。';
       });
     }
-    if(!d.date || !lines.length || (d.cause==='repeat' && lines.length<3))
+    if(!d.date || !lines.length || (d.cause==='repeat' && points<3))
       lines.unshift('舊存檔未保留完整的經過。');
-    return {name:animalName(d.who),date:d.date||'日期未記錄',reason:reasons[d.cause]||'死因未記錄',lines};
+    return {name:animalName(d.who),date:d.date||'日期未記錄',reason,lines};
   });
   return {losses,choices:choices(s)};
 }
@@ -3412,7 +3431,7 @@ function inspect(state, world, x, y, a=target(state,world,x,y)) {
   const clue=summer.clue(state,x,y);
   if (clue) return clue;
   if (!a) return state.p ? '樹影在水面輕輕晃動。' : '草叢裡傳來細細的沙沙聲。';
-  if(a.i===ORIOLE && a.j===90) return '「是你嗎？」牠歪了歪頭。這是另一隻黃鸝了。';
+  if(a.i===ORIOLE && a.j===90 && !(a.stage>=3)) return '「是你嗎？」牠歪了歪頭。這是另一隻黃鸝了。';
   const symptom=eco.observe(a);
   if (symptom) return residents.pet(a) ? symptom.replace(/^牠/,residents.name(a)) : symptom;
   const id = a.i;
