@@ -1570,7 +1570,7 @@ module.exports=scatter;
 'use strict';
 // Like the pond, only the visible park advances. The handful is local to
 // this visit. Persist its sequence and actual meals, never a player deposit.
-const interval=210, landing=50;
+const interval=210, landing=50, flightFrames=11;
 function create() {
   return {frame:0,pile:null};
 }
@@ -1600,17 +1600,21 @@ function tick(s,u) {
   if(u.pile && (u.pile.n<=1 || u.pile.age>=100)) u.pile=null;
   return u.pile;
 }
+function speech(s,u) {
+  if(!s.p && u.frame===landing-flightFrames && next(s).i===1)
+    return '阿姨撒著犬貓飼料，說：「餵飽了就不會去追人了。」';
+}
 // The same hand and flight path are used for the opening and normal play.
 // Time is in frames relative to landing.
 function pose(target,t) {
   const stretch=Math.max(0,Math.min(1,(t+18)/7,(6-t)/11));
-  return {...target,stretch,flight:(t+11)/11};
+  return {...target,stretch,flight:(t+flightFrames)/flightFrames};
 }
 function current(s,u) {
   if(inactive(s)) return null;
   return pose(u.pile ?? next(s),u.frame-landing);
 }
-module.exports={create,hit,tick,current,pose,inactive};
+module.exports={create,hit,tick,speech,current,pose,inactive};
 
 },
 "./autumn": function(module, require) {
@@ -1882,7 +1886,7 @@ function choose(s,w,route,adoptee) {
 // Only a meal by a pet still outside can attract another cat or dog.
 // A dietary death is different from placement and still counts.
 function outsideMeals(s) {
-  return (s.journal||[]).filter(e=>e.type==='eat' && parseInt(e.date,10)===s.m)
+  return (s.journal||[]).filter(e=>(e.type==='eat' || e.type==='auntMeal') && parseInt(e.date,10)===s.m)
     .map(e=>e.who.split('/').map(Number)).filter(([i,j])=>!placed(s,{i,j})).map(([i])=>i);
 }
 function restrictGrowth(s) {
@@ -2866,8 +2870,7 @@ function tick(state, world, focused=null, action=null) {
       served.add(food);
       eco.eat(state,a,food);
       if(food.source==='aunt') {
-        // Diet still applies. Only the player's meals build bonds and
-        // increase next month's regular population.
+        // 月底依進食紀錄結算貓狗數量，不增加玩家的親近度。
         food.n--;
       } else {
         if (a.stage<2) meal(state,a,food);
@@ -2882,7 +2885,7 @@ function tick(state, world, focused=null, action=null) {
   }
   world.animals = animals.filter(a => !a.gone).sort((a, b) => Number(!!a.rotate) - Number(!!b.rotate));
   for (const a of world.animals) a.rotate = false;
-  world.eventLine=encounters.tick(state,world,focused);
+  world.eventLine=encounters.tick(state,world,focused) || aunt.speech(state,world.aunt);
   return events;
 }
 module.exports = {
@@ -3398,7 +3401,7 @@ function choices(s,month) {
       case 'contact': line=e.action+animalName(e.who)+(e.fled?'，牠嚇跑了':''); break;
       default: continue;
     }
-    lines.push(e.date===prefix ? line : e.date+' · '+line);
+    lines.push(residents.withNames(e.date===prefix ? line : e.date+' · '+line));
   }
   return lines;
 }
@@ -3452,7 +3455,7 @@ function report(s) {
     }
     if(!d.date || !lines.length || (d.cause==='repeat' && points<3))
       lines.unshift('舊存檔未保留完整的經過。');
-    return {name:animalName(d.who),date:d.date||'日期未記錄',reason,lines};
+    return {name:animalName(d.who),date:d.date||'日期未記錄',reason,lines:lines.map(residents.withNames)};
   });
   return {losses,choices:choices(s)};
 }
@@ -4390,7 +4393,7 @@ module.exports = renderer;
 const {CAT,dogs,species}=require('./catalog');
 const {absent}=require('./losses');
 const key=a=>a.i+'/'+a.j;
-const catNames=['阿柑','小雨','麻糬','冬瓜','小芋','芝麻','南瓜','小灰','小虎','柚子','豆花','米糕','阿福','布丁','糖糖'];
+const catNames=[species[CAT].name,'芋圓','烏龍','阿柑','小雨','麻糬','冬瓜','小芋','芝麻','南瓜','小灰','小虎','柚子','豆花','米糕','阿福','布丁','糖糖'];
 const dogNames=['阿黃','小墨','點點','阿財','小熊','牛奶','旺來','阿布','球球','阿土','小松','花生'];
 const {forAnimal}=require('./animals/registry');
 const pet=a=>!!forAnimal(a)?.pet;
@@ -4398,8 +4401,12 @@ const replacement=a=>pet(a) && a.j>=3;
 const meetingKey=a=>pet(a) && a.j ? 'met'+key(a) : a.i;
 const {count:catCount}=require('./animals/cat/behavior');
 function name(a) {
-  if(replacement(a)) return (a.i===CAT?catNames:dogNames)[a.j-3];
-  return a.i===CAT && a.j?'新來的貓 '+a.j+' 號':species[a.i].name;
+  if(a.i===CAT) return catNames[a.j??0];
+  return replacement(a)?dogNames[a.j-3]:species[a.i].name;
+}
+// 舊版手記會直接存下當年的稱呼，只在顯示時替換。
+function withNames(text) {
+  return String(text).replace(/新來的貓 ([12]) 號/g,(_,j)=>catNames[j]);
 }
 function current(s,i,slot=0) {
   return {i,j:s.successors?.[i+'/'+slot]??slot};
@@ -4456,7 +4463,7 @@ function replenish(s,before) {
   if(catCount(s)>before.cats) joined(CAT,before.cats);
   if(s.dogs>before.dogs) joined(dogs[before.dogs],0);
 }
-module.exports={current,name,key,pet,placed,active,pack,replenish,replacement,meetingKey,groupSize,catCount,arrivals};
+module.exports={current,name,withNames,key,pet,placed,active,pack,replenish,replacement,meetingKey,groupSize,catCount,arrivals};
 
 },
 "./roam": function(module, require) {
@@ -4922,6 +4929,14 @@ function advance(state, pair) {
   if (state.m===6 && !state.care) care.choose(state,null,'street');
   const before=groupSize(state);
   state.photos.push(pair);
+  // 玩家餵食已由 bite 計入。阿姨的食物只合併當月真正吃過的貓狗，
+  // 包含舊存檔尚未結算的這個月，不動過去的月份和親近度。
+  for (const e of state.journal||[]) {
+    if (e.type!=='auntMeal' || e.date!==state.m+'月') continue;
+    const id=Number(e.who.split('/')[0]);
+    if (id===CAT) state.vis[CAT]=1;
+    if (dogs.includes(id)) state.fed=true;
+  }
   care.restrictGrowth(state);
   // The annual review shows the residents from the last visit.
   if (state.m===months.length) state.finalResidents={...state.h};
@@ -5455,7 +5470,7 @@ module.exports=function summerUI({dialog,element,button,show,host}) {
         return play('hunt',cast,next);
       }
       const view=['home','shelter'].includes(page.scene)?{...s,care:care.group(s,page.scene,6)}:s;
-      const caption=element('p',page.text);
+      const caption=element('p',require('./residents').withNames(page.text));
       caption.className='caption';
       dialog.replaceChildren(element('small','六月　·　公園手記'),
         element('h2',titles[page.scene]),illustration(view,page.scene),caption,
