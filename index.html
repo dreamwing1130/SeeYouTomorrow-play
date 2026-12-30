@@ -3581,7 +3581,7 @@ function mount(doc, host) {
   const opening=require('./prologue')(doc,host);
   game.replay=()=>opening(()=>get('settings').focus());
   function enter() {
-    update(welcome || '輕點貓狗陪牠，左右滑摸摸，長按半秒再拖動抱起。其他動物一碰就會逃開。');
+    update(welcome || '點點場景裡的物品，看看有什麼發現。也可以點人物聊聊天。');
     view.draw(state, game.world);
     monthOpening();
   }
@@ -4657,10 +4657,18 @@ module.exports=function settingsUI({element,button,present,show,photo,summerUI})
       panel.className='settings';
       panel.append(element('h2','設定'),
         button('回顧',()=>recap(s.m)),
+        button('操作說明',controls),
         button('重看序章',replay),
         button('回到一月',()=>confirmRestart(restart,menu)),
         musicRow());
       show(panel);
+    }
+    function controls() {
+      present(element('h2','操作說明'),
+        element('p','點一下長椅等物品，看看有什麼發現。點人物可以聽他們說話。'),
+        element('p','輕點貓狗陪牠。熟悉之後，左右滑動可以摸摸牠，長按半秒再拖動就能抱起牠。'),
+        element('p','有些動物一碰就會跑開。'),
+        button('回到設定',menu));
     }
     function recap(month) {
       const title=months[month-1];
@@ -5071,6 +5079,9 @@ function inspect(state, world, x, y, a=target(state,world,x,y)) {
   if (!state.p && state.m >= 3 && x >= 76 && x <= 122 && y >= 53 && y <= 111) return summer.aunt(state);
   const clue=summer.clue(state,x,y);
   if (clue) return clue;
+  if (!a && !state.p && x>=64 && x<148 && y>=79 && y<108) {
+    return '長椅的木板縫裡卡著幾粒麵包屑。';
+  }
   if (!a) return state.p ? '樹影在水面輕輕晃動。' : '草叢裡傳來細細的沙沙聲。';
   if(a.i===ORIOLE && a.j===90 && !(a.stage>=3)) return '「是你嗎？」牠歪了歪頭。這是另一隻黃鸝了。';
   const symptom=eco.observe(a);
