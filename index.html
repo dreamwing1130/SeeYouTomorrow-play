@@ -180,6 +180,7 @@ const {key,pet,name}=require('./residents');
 const journal=require('./journal');
 const school=require('./school');
 const {oxygenVictims}=require('./losses');
+const uncle=require('./uncle');
 const people=['阿姨','阿伯'];
 const actions=['問問他為什麼餵食','一起看照片','陪著觀察','提起路口事故','「明天一起空手來？」','默默坐一會兒'];
 const actionLabel=(p,id)=>!p && id===0?'問問她為什麼餵食':actions[id];
@@ -188,32 +189,41 @@ function months(s,p){
   return [7,8,9,10,11].filter(m=>fed(s,m,p)).length;
 }
 function stopped(s,p){return !!s.autumn?.stop[p];}
-function line(s,p){
-  if(stopped(s,p)) return p?'「今天沒帶飼料。站在這邊看，原來也一下就半小時了。」':'「明天還坐老位子喔，我幫你留。」';
-  if(p && (s.autumn.empty || s.autumn.crisis || !school.living(s).length)) return '「袋子還剩半包。以前哪有吃不完的。」';
+// Reuse the original save field for the full year's conversations. Old
+// January–June saves have no such field until a choice is actually made.
+function ensureVisits(s) {
+  return s.autumn??={talks:{},trust:[0,0],stop:[false,false],rest:[0,0],empty:false};
+}
+function line(s,p,world){
+  if(p===1) return uncle.talk(s,world);
+  if(s.m<7 || p!==0) return '';
+  if(stopped(s,p)) return '「明天還坐老位子喔，我幫你留。」';
   if(s.autumn.empty || s.autumn.crisis) return '阿姨捏著紙袋，朝長椅底下看了好久。';
-  if(p && water(s)>=2) return '「你看，都浮上來張嘴了，一定是餓了。」';
-  return (p?[
-    '「你也常走到這一邊來喔？」','「天氣這麼熱，樹蔭都挪到對岸去了。」','「我每天都來。下雨也來。」',
-    '「有時候啊，我還沒走到池邊，就先把袋子打開了。」','「你看我的外套，這個口袋一翻，全是飼料屑。」','「明年，你還走這條路嗎？」'
-  ]:[
+  return [
     '「我不餵，牠們會餓啊。」','「以前坐在這兒，麻雀吵得我電話都聽不清。」','「你聽，這個紙袋的聲音，牠們認得。」',
     '「前陣子下雨，我在這裡坐到天黑才回家。」','「風這麼大，坐過來一點。」阿姨拍了拍長椅。','「好快喔。明天又要換一本日曆了。」'
-  ])[s.m-7];
+  ][s.m-7];
 }
 function canTalk(s,p){
-  return !s.done && s.m>=7 && s.m<=12 && !!s.autumn && (p===0 || p===1) &&
-    !stopped(s,p) && s.autumn.talks[s.m+'/'+p]===undefined;
+  return !s.done && s.m>=1 && s.m<=12 && (p===1 || (p===0 && s.m>=7)) &&
+    !stopped(s,p) && s.autumn?.talks[s.m+'/'+p]===undefined;
+}
+function options(s,p) {
+  const ids=[0];
+  if(s.photos.length>=2) ids.push(1);
+  ids.push(2);
+  if(p===0 && s.mayRoad) ids.push(3);
+  return [...ids,4,5];
 }
 function talk(s,p,id){
-  if(!canTalk(s,p) || !Number.isInteger(id) || !actions[id] || (id===3 && (p || !s.mayRoad))) return s.autumn?line(s,p):'';
-  const a=s.autumn;
+  if(!canTalk(s,p) || !options(s,p).includes(id)) return line(s,p);
+  const a=ensureVisits(s);
   a.talks[s.m+'/'+p]=id;
   let reply;
   if(id===5) reply='你們並肩坐著，直到影子落在腳邊。';
   else if(fed(s,s.m,p)) reply='「啊你自己不是也在餵？」你低頭看了看手上的袋子。';
   else if(id===4){
-    if(a.trust[p]>=1 || s.m===12){
+    if(p===1 || a.trust[p]>=1 || s.m===12){
       a.stop[p]=true;
       if(s.m===12) reply=p?'阿伯把袋口摺了兩摺。「好。明年，咱們來散步就好。」':'阿姨把紙袋收進提袋。「好。那你明天還來陪我坐喔。」';
       else reply=p?'阿伯收起袋子。「好，明天就來走走。」':'阿姨點點頭。「那你明天還來陪我坐坐喔。」';
@@ -308,7 +318,7 @@ function ending(s){
   if(a.rest.every(Boolean) && !fed(s)) return ['明天見','阿姨坐在長椅上，手裡沒有飼料。「明天還會來嗎？」'];
   return ['明天見','你把相簿翻到最後一頁。長椅上，樹影慢慢移了半個位子。'];
 }
-module.exports={people,actionLabel,canTalk,talk,breakPromise,line,arrive,closeYear,intro,ending,stopped};
+module.exports={people,actionLabel,ensureVisits,options,canTalk,talk,breakPromise,line,arrive,closeYear,intro,ending,stopped};
 
 },
 "./care-ui": function(module, require) {
@@ -956,17 +966,17 @@ function dialogs(doc,host) {
     show(element('p',text),...account,button(last?'查看結局':'進入下一月',action));
   }
   const autumn=require('./autumn');
-  function conversation(s,p,respond) {
-    if(!autumn.canTalk(s,p)) return respond(autumn.line(s,p));
-    const options=[0,1,2,4,5];
-    if(!p && s.mayRoad) options.splice(3,0,3);
+  function conversation(s,p,world,respond) {
+    const greeting=autumn.line(s,p,world);
+    if(!autumn.canTalk(s,p)) return respond(greeting);
+    const options=autumn.options(s,p);
     const choose=id=>respond(autumn.talk(s,p,id));
     function pick(id){
       if(id!==1) return choose(id);
       show(element('h3','一月和上個月'),...[s.photos[0],s.photos.at(-1)].filter(Boolean).map(pair=>photo(pair[p])),
         button('一起看這兩張',()=>choose(id)));
     }
-    show(element('h2',autumn.people[p]+' · '+months[s.m-1]),element('p',autumn.line(s,p)),
+    show(element('h2',autumn.people[p]+' · '+months[s.m-1]),element('p',greeting),
       element('small','這個月想跟'+autumn.people[p]+'聊什麼？每月可選一次。'),
       ...options.map(i=>button(autumn.actionLabel(p,i),()=>pick(i))));
   }
@@ -1682,7 +1692,7 @@ const {water}=require('./ecology');
 // Keep the worn turf where food was actually left. One mark per visit,
 // including old saves that predate coordinates in the journal.
 function patches(s){
-  if(!s.autumn) return [];
+  if(s.m<7 || !s.autumn) return [];
   const byMonth=new Map();
   for(const e of s.journal||[]){
     if(e.type!=='place' || e.place!==0 || parseInt(e.date,10)>=s.m) continue;
@@ -1739,7 +1749,7 @@ function pond({R,oval},s,t){
 function draw(pen,s,w,page){
   const a=s.autumn;
   if(page) pond(pen,s,w.time);
-  else if(a) ground(pen,s,w);
+  else if(s.m>=7 && a) ground(pen,s,w);
   if(!a || a.empty || a.crisis) return;
   for(let i=0;i<a.rest[page]*6;i++){
     const x=8+(i*73)%304,y=page?156+(i*17)%18:127+(i*47)%40;
@@ -1824,8 +1834,12 @@ module.exports=function interactions(game,{ui,view,update,end}) {
       if (removed.spoiled) return update('清理了'+dropLabel(removed.i)+'。');
       return update('把剩下的食物清乾淨了。');
     }
-    if(state.autumn && (state.p ? uncle.hit(x,y) : x>=76 && x<=122 && y>=53 && y<=111)) {
-      return ui.conversation(state,state.p,text=>{world.quiet=world.time+60;update(text);});
+    if(state.p ? uncle.hit(x,y) : state.m>=7 && x>=76 && x<=122 && y>=53 && y<=111) {
+      return ui.conversation(state,state.p,world,text=>{
+        world.quiet=world.time+60;
+        update(text);
+        view.draw(state,world);
+      });
     }
     const a=pressedAnimal ?? story.target(state,world,x,y);
     const first=a && !state.met[meetingKey(a)];
@@ -2027,7 +2041,9 @@ function mount(doc, host) {
   bind('album',()=>ui.album(state));
   bind('care',care);
   bind('end',end);
-  update(state.autumn ? story.monthly(state) : story.loss(state) || summer.intro(state) || '輕點貓狗陪牠，左右滑摸摸，長按半秒再拖動抱起。其他動物一碰就會逃開。');
+  const welcome=state.p ? story.loss(state) || uncle.arrival(state) :
+    state.m>=7 ? story.monthly(state) : story.notice(state) || summer.intro(state);
+  update(welcome || '輕點貓狗陪牠，左右滑摸摸，長按半秒再拖動抱起。其他動物一碰就會逃開。');
   view.draw(state, game.world);
   monthOpening();
   host.setInterval(() => {
@@ -2105,7 +2121,7 @@ module.exports=function monthFlow(game,{doc,host,store,ui,view,update}) {
         Object.assign(pair[key],{x,y,left:pair.again,hold:world.time+12});
       }
       state.met['chase'+state.m]=true;
-      update(story.loss(state) || (pair.again ? summer.intro(state) : '麻雀落在遠處。長椅上的阿姨笑了起來。'));
+      update(story.notice(state) || (pair.again ? summer.intro(state) : '麻雀落在遠處。長椅上的阿姨笑了起來。'));
       view.draw(state,world);
       main.inert=false;
     }
@@ -2128,7 +2144,7 @@ module.exports=function monthFlow(game,{doc,host,store,ui,view,update}) {
       if(!advance(state,pair)) return;
       game.selected=null;
       game.world=spawn(state);
-      if (state.newlyLost.length) game.world.quiet=55;
+      if (story.notice(state)) game.world.quiet=55;
       update(story.monthly(state));
       view.draw(state,game.world);
       ui.review(pair,june?()=>ui.pages(state,monthOpening):state.done?()=>ui.finale(state,ending):monthOpening);
@@ -2980,7 +2996,7 @@ function beginNext(state,before) {
   if (state.fed && state.dogs < dogs.length) state.dogs++;
   ageInventory(state);
   state.m++;
-  if(state.m===7) state.autumn={talks:{},trust:[0,0],stop:[false,false],rest:[0,0],empty:false};
+  if(state.m===7) require('./autumn').ensureVisits(state);
   state.bag[0]++;
   state.money += allowance;
   care.repay(state);
@@ -2999,7 +3015,7 @@ function resumeMarch(state) {
   beginNext(state);
 }
 function continueYear(s) {
-  if(s.m!==6 || !s.done || !s.care || s.autumn) return false;
+  if(s.m!==6 || !s.done || !s.care) return false;
   const before=groupSize(s);
   // June checkpoints have already tallied cat visits and cleared the dog
   // feeding flag. Only animals left in the park can attract new pets.
@@ -3102,7 +3118,8 @@ function valid(s) {
       && (s.huntCast.dog===null || (record(s.huntCast.dog) && [1,2,3].includes(s.huntCast.dog.i)
         && count(s.huntCast.dog.j) && s.huntCast.dog.j<=14))))
     && validCare(s)
-    && (s.m<=6 || (s.care && record(s.autumn) && record(s.autumn.talks)
+    && (s.m<=6 || s.care)
+    && (s.autumn===undefined ? s.m<=6 : (record(s.autumn) && record(s.autumn.talks)
       && ['trust','stop','rest'].every(k=>Array.isArray(s.autumn[k]) && s.autumn[k].length===2)
       && s.autumn.stop.every(v=>typeof v==='boolean') && s.autumn.rest.every(count)
       && (s.autumn.clearedFish===undefined || (Array.isArray(s.autumn.clearedFish) && s.autumn.clearedFish.every(count)))
@@ -3209,7 +3226,6 @@ const uncle = require('./uncle');
 
 const {
   foods,
-  species,
   CAT,
   WHITE,
   BLACK,
@@ -3221,6 +3237,7 @@ const {
 const {lift} = require('./roam');
 const {dropLabel}=require('./freshness');
 const eco=require('./ecology');
+const {fishName}=require('./school');
 const first = ['「看你一身橘，就叫小橘吧。」牠伸了個懶腰。', '「小白，明天見！」白狗把頭靠了過來。', '「小白，你還帶朋友來喔？那你就是小黑。」', '「怎麼又多了一隻……好啦，你就叫小花。」', '麻雀在草地上找種子。', '黑色的眼帶，亮黃的羽毛。原來童謠裡的黃鸝長這樣。', '水面下閃過一抹紅。', '鴿子點著頭，沿著步道找碎屑。', '松鼠抱著前腳，尾巴在背後晃。'];
 function target(state, world, x, y) {
   if (summer.clue(state,x,y) || (state.p && uncle.hit(x,y))) return null;
@@ -3268,36 +3285,34 @@ function newFaces(state) {
   if(arrivals.length>cats) parts.push(count(arrivals.length-cats)+'隻陌生的狗');
   return parts.length ? '長椅旁來了'+parts.join('和')+'。' : '';
 }
+// Only the pond has an in-story death notice. Never use the full loss
+// count here: a single settlement can also include birds and pets.
 function loss(state) {
-  const names=[];
-  let petLost=false;
-  for(const id of state.newlyLost||[]) {
-    const [i,j]=id.split('/').map(Number);
-    if(residents.pet({i})) petLost=true;
-    names.push(i===FISH ? require('./school').fishName(j) : residents.pet({i}) ? residents.name({i,j}) : i===ORIOLE && j ? '黃鸝幼鳥' : species[i].name);
-  }
-  if (!names.length) return '';
+  const fish=(state.newlyLost||[]).filter(id=>id.startsWith(FISH+'/'));
+  if(!fish.length) return '';
+  if(state.m>=7 && fish.length>3) return '這個月有 '+fish.length+' 尾魚死亡。';
+  const names=fish.map(id=>fishName(Number(id.split('/')[1])));
   const groups=[...new Set(names)].map(name=>{
     const n=names.filter(v=>v===name).length;
-    return n>1 ? n+'隻'+name : name;
+    return n>1 ? n+'尾'+name : name;
   });
-  // Keep the uncle's line when returning from the June interlude.
-  if ((state.done || state.m===7) && state.newlyLost.includes(FISH+'/0')) {
+  if ((state.done || state.m===7) && fish.includes(FISH+'/0')) {
     const line='阿伯望著池面，低聲說'+uncle.redLine;
-    return names.length===1 ? line : groups.join('、')+'死了。'+line;
+    return fish.length===1 ? line : groups.join('、')+'死了。'+line;
   }
-  const farewell=groups.join('、')+'死了。'+(names.length===1?'牠再也不會來了。':'今天，公園裡安靜了一些。');
-  return farewell+(petLost && !state.done ? newFaces(state) : '');
+  return groups.join('、')+'死了。'+(fish.length===1?'牠再也不會來了。':'水面安靜了一些。');
+}
+function notice(state) {
+  const vacancy=state.newlyLost?.some(id=>residents.pet({i:Number(id.split('/')[0])}));
+  return loss(state)+(vacancy && !state.done ? newFaces(state) : '');
 }
 function monthly(state) {
-  if(state.autumn) {
-    const lost=state.newlyLost||[];
-    const notice=lost.length>3?'這個月有 '+lost.length+' 隻動物死亡。':loss(state);
+  const news=notice(state);
+  if(state.m>=7) {
     const debt=state.care?.bankrupt===state.m-1?'上個月的照護費沒付清，帳本上第一次出現了赤字。':'';
-    return notice+debt+require('./autumn').intro(state);
+    return news+debt+require('./autumn').intro(state);
   }
-  const notice=loss(state);
-  if (notice) return notice;
+  if (news) return news;
   if (!state.done && state.m===3 && eco.absent(state,ORIOLE,0)) return '樹梢間只剩下風吹動葉子的聲音。';
   if (state.done) return '六月的風把樹葉吹得沙沙響。明天見。';
   if (state.m>=4) return summer.intro(state);
@@ -3310,6 +3325,7 @@ function monthly(state) {
 }
 module.exports = {
   loss,
+  notice,
   target,
   inspect,
   feeding,
@@ -3722,18 +3738,30 @@ function reaction(s) {
 }
 const redLine='「小紅死了……」';
 function arrival(state) {
-  if(state.autumn) {
+  if(state.m>=7 || state.autumn?.stop[1]) {
     if(state.autumn.empty || state.autumn.crisis || !living(state).length) return '池面映著阿伯的影子。沒有魚游過來。';
     if(eco.water(state)>=2) return '一片片綠沫漂在岸邊，魚嘴貼著水面一張一合。';
     if(state.autumn.rest[1]) return '岸邊長出新葉，水面映著阿伯的帽子。';
+    if(state.autumn.stop[1]) return '阿伯兩手空空，靠著欄杆看魚。';
     return '阿伯站在老位子，望著水面。';
   }
   return !living(state).length ? empty : eco.eutrophic(state) ? '池水泛綠。幾尾魚浮到水面，阿伯又打開了飼料袋。' : '岸邊的阿伯晃了晃飼料袋。';
 }
 function talk(state,world) {
-  if(state.autumn) return require('./autumn').line(state,1);
-  world.quiet=world.time+45;
-  const u=world.uncle;
+  const u=world?.uncle ?? {talk:0};
+  if(world) world.quiet=world.time+45;
+  if(state.autumn?.stop[1]) {
+    if(fishLost(state,0) && u.talk++%2===0) return redLine+'阿伯低著頭，望著水面。';
+    return '「今天沒帶飼料。站在這邊看，原來也一下就半小時了。」';
+  }
+  if(state.m>=7) {
+    if(state.autumn.empty || state.autumn.crisis || !living(state).length) return '「袋子還剩半包。以前哪有吃不完的。」';
+    if(eco.water(state)>=2) return '「你看，都浮上來張嘴了，一定是餓了。」';
+    return [
+      '「你也常走到這一邊來喔？」','「天氣這麼熱，樹蔭都挪到對岸去了。」','「我每天都來。下雨也來。」',
+      '「有時候啊，我還沒走到池邊，就先把袋子打開了。」','「你看我的外套，這個口袋一翻，全是飼料屑。」','「明年，你還走這條路嗎？」'
+    ][state.m-7];
+  }
   const lines=[
     ['「你看喔，我這包一搖，牠們就來了。」阿伯晃了晃手裡的飼料。','「那尾頭頂一點紅的，我叫牠小紅。你認得出來嗎？」'],
     ['「昨天我晚了半個鐘頭。來的時候，牠們都在這邊等我咧。」','「我就撒一小把啦。看牠們搶成這樣，哪捨得走？」'],
