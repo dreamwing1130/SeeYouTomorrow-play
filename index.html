@@ -14,6 +14,7 @@ body {
   color:#fff3d0;
   font:17px system-ui;
   display:grid;
+  grid-template-columns:minmax(0,1fr);
   place-items:center;
   min-height:100svh;
 }
@@ -147,11 +148,68 @@ dialog p:last-child { margin-bottom:0; }
 .ledger p { margin:4px 0; }
 .ledger small { color:#645133; }
 #cash { white-space:nowrap; font-variant-numeric:tabular-nums; }
+header { padding-block:6px; }
+#date { flex:1; white-space:nowrap; text-align:center; }
+#settings {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:44px;
+  height:44px;
+  padding:0;
+  color:inherit;
+  background:transparent;
+  box-shadow:none;
+}
+#settings:hover, #settings:focus-visible { color:#ffc581; }
+.settings > button {
+  display:block;
+  margin:8px 0;
+  width:100%;
+  text-align:left;
+  padding:12px 16px;
+}
+.settings > button::after {
+  content:'';
+  float:right;
+  width:7px;
+  height:7px;
+  margin:0.45em 3px 0 0;
+  border:solid currentColor;
+  border-width:2px 2px 0 0;
+  transform:rotate(45deg);
+}
+.music-row { padding:10px 16px; color:#58604c; }
+.restart { background:#8a402d; }
+.recap h2 { margin:0; }
+.recap-months {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(54px,1fr));
+  gap:5px;
+  padding:12px 0;
+  margin-bottom:10px;
+}
+.recap-months button { min-height:44px; padding:6px 0; margin:0; font-size:15px; }
+.recap-months button:disabled { opacity:1; color:#452d19; background:#ffc581; cursor:default; }
+.recap img { cursor:default; }
+.recap ol { list-style:none; padding:0; }
+.recap li { border-bottom:1px dashed #c9ad89; padding:7px 0; }
+@media(max-width:360px) {
+  header { gap:3px; font-size:14px; }
+  header b { font-size:18px; letter-spacing:2px; }
+}
 </style>
 </head>
 <body>
   <main>
-    <header><b>明天見</b><span id="date"></span><span id="cash"></span></header>
+    <header>
+      <b>明天見</b><span id="date"></span><span id="cash"></span>
+      <button id="settings" type="button" title="設定" aria-label="設定" aria-haspopup="dialog">
+        <svg viewBox="0 0 20 20" width="24" height="24" fill="currentColor" aria-hidden="true">
+          <path fill-rule="evenodd" d="M8 0h4v3h2V2h2v2h2v2h-1v2h3v4h-3v2h1v2h-2v2h-2v-1h-2v3H8v-3H6v1H4v-2H2v-2h1v-2H0V8h3V6H2V4h2V2h2v1h2z M8 6h4v1h1v1h1v4h-1v1h-1v1H8v-1H7v-1H6V8h1V7h1z"/>
+        </svg>
+      </button>
+    </header>
     <canvas width="640" height="360" id="c"></canvas>
     <footer>
       <button id="pond">街角池塘</button>
@@ -911,14 +969,18 @@ function dialogs(doc,host) {
     };
     return b;
   }
-  function show(...children) {
-    const back = element('p');
-    back.append(button('返回', () => {}));
-    dialog.replaceChildren(...children, back);
+  function present(...children) {
+    dialog.replaceChildren(...children);
     dialog.showModal();
     dialog.scrollTop=0;
   }
+  function show(...children) {
+    const back = element('p');
+    back.append(button('返回', () => {}));
+    present(...children, back);
+  }
   const summerUI=require('./summer-ui')({dialog,element,button,show,host});
+  const settingsUI=require('./settings-ui')({element,button,present,show,photo,summerUI});
   function inventory(state, shop, choose, discard) {
     const title = element('h3', shop ? '購買　NT$ ' + state.money : '餵食');
     const rows = foods.flatMap(({
@@ -958,7 +1020,6 @@ function dialogs(doc,host) {
     show(element('h3', '相簿'),...replay, ...(pages.length ? pages : ['每月結束後，照片會留在這裡。']));
   }
   function confirmMonth(state, action) {
-    if (state.done) return show(element('p','明天見。重新開始會清除本輪相簿和選擇紀錄。'),button('重新開始',action));
     const last=state.m===months.length;
     const text=last?'看完最後兩張照片，翻開這一年的紀錄。':
       '進入'+months[state.m]+'前，會先留下本月的照片。剩下的吐司邊會過期、乾飼料會受潮，水果會壞掉。';
@@ -1061,7 +1122,7 @@ function dialogs(doc,host) {
     next();
   }
   return {
-    ...summerUI,conversation,finale,
+    ...summerUI,...settingsUI,conversation,finale,
     inventory,
     album,
     confirmMonth,
@@ -1900,40 +1961,53 @@ const reasons={
   repeat:'累計吃下三份不適合牠的食物',
   oxygen:'池塘優養化，水中嚴重缺氧'
 };
+// Monthly recaps share the annual wording, but never reveal losses or
+// identify whose spot a new arrival took before the end of the year.
+function choices(s,month) {
+  const lines=[];
+  const prefix=month ? month+'月' : '';
+  for(const e of s.journal||[]) {
+    if(prefix && !e.date.startsWith(prefix)) continue;
+    let line;
+    switch(e.type) {
+      case 'place': line=location(e)+'　放下'+foodName(e); break;
+      case 'eat': line=animalName(e.who)+'吃了'+foodName(e); break;
+      case 'clean': line=location(e)+'　清理'+foodName(e); break;
+      case 'discard': case 'buy':
+        line=(e.type==='buy'?'買了':'丟棄')+foodName(e);
+        break;
+      case 'arrive': {
+        const newcomer=animalName(e.who);
+        line='公園裡新來了'+newcomer;
+        if(s.done || !month) {
+          if(typeof e.previous==='string') line=animalName(e.previous)+'常待的地方，來了'+newcomer;
+          if(e.previous===null) line=newcomer+'第一次來到公園';
+        }
+        break;
+      }
+      case 'talk': case 'road': case 'route': case 'bill': line=e.line; break;
+      case 'contact': line=e.action+animalName(e.who)+(e.fled?'，牠嚇跑了':''); break;
+      default: continue;
+    }
+    lines.push(e.date===prefix ? line : e.date+' · '+line);
+  }
+  return lines;
+}
 function report(s) {
   const events=s.journal||[];
   const deaths=new Map(), meals=new Map(), portions=new Map();
-  const choices=[];
   let waterHistory=[];
   for(const e of events){
     if(e.type==='place'){
       portions.set(e.serial,e);
-      choices.push(e.date+' · '+location(e)+'　放下'+foodName(e));
     } else if(e.type==='eat'){
       if(!meals.has(e.who)) meals.set(e.who,[]);
       meals.get(e.who).push(e);
-      choices.push(e.date+' · '+animalName(e.who)+'吃了'+foodName(e));
     } else if(e.type==='water'){
       if(e.stage<2) waterHistory=[];
       else waterHistory.push(e.date+' · '+(e.remains.length?'池中剩下'+e.remains.join('、'):'池面已清理')+'，'+(e.stage===3?'仍嚴重缺氧':'魚群浮頭'));
     } else if(e.type==='death'){
       deaths.set(e.who,{...e,water:waterHistory.slice(-2)});
-    } else if(e.type==='clean'){
-      choices.push(e.date+' · '+location(e)+'　清理'+foodName(e));
-    } else if(e.type==='discard' || e.type==='buy'){
-      choices.push(e.date+' · '+(e.type==='buy'?'買了':'丟棄')+foodName(e));
-    } else if(e.type==='arrive'){
-      const newcomer=animalName(e.who);
-      let line='公園裡新來了'+newcomer;
-      if(typeof e.previous==='string') line=animalName(e.previous)+'常待的地方，來了'+newcomer;
-      if(e.previous===null) line=newcomer+'第一次來到公園';
-      choices.push(e.date+' · '+line);
-    } else if(e.type==='talk' || e.type==='road'){
-      choices.push(e.date+' · '+e.line);
-    } else if(e.type==='route' || e.type==='bill'){
-      choices.push(e.date+' · '+e.line);
-    } else if(e.type==='contact'){
-      choices.push(e.date+' · '+e.action+animalName(e.who)+(e.fled?'，牠嚇跑了':''));
     }
   }
   // Earlier saves kept the reason, but not the event date or the food history.
@@ -1961,9 +2035,9 @@ function report(s) {
       lines.unshift('舊存檔未保留完整的經過。');
     return {name:animalName(d.who),date:d.date||'日期未記錄',reason:reasons[d.cause]||'死因未記錄',lines};
   });
-  return {losses,choices};
+  return {losses,choices:choices(s)};
 }
-module.exports={add,foodEvent,death,settlement,foodName,report};
+module.exports={add,foodEvent,death,settlement,foodName,choices,report};
 
 },
 "./losses": function(module, require) {
@@ -2020,7 +2094,7 @@ function mount(doc, host) {
     get('park').style.visibility = state.p ? 'visible' : 'hidden';
     get('msg').textContent = text + (store.save(state) ? '' : '（無法儲存，本次進度可能遺失）');
   }
-  const {monthOpening,care,end}=monthFlow(game,{doc,host,store,ui,view,update});
+  const {monthOpening,care,end,settings}=monthFlow(game,{doc,host,store,ui,view,update});
   const {turn,inventory,touchTarget,interact}=interactions(game,{ui,view,update,end});
   const pressing=gestures(canvas,host,{
     enabled:()=>!ui.paused(),
@@ -2034,6 +2108,7 @@ function mount(doc, host) {
       if (!ui.paused() && !pressing()) action(event);
     };
   }
+  bind('settings',settings);
   bind('pond',turn);
   bind('park',turn);
   bind('shop',()=>inventory(true));
@@ -2127,11 +2202,20 @@ module.exports=function monthFlow(game,{doc,host,store,ui,view,update}) {
     }
     host.requestAnimationFrame(play);
   }
+  function restart() {
+    if (!store.clear()) {
+      message.textContent='無法清除存檔，請檢查瀏覽器儲存權限。';
+      return;
+    }
+    // Do not let a pending feeding tick save this run again during navigation.
+    main.inert=true;
+    host.location.reload();
+  }
   function ending() {
-    ui.ending(state,()=>ui.confirmMonth(state,()=>{
-      if (store.clear()) host.location.reload();
-      else message.textContent='無法清除存檔，請檢查瀏覽器儲存權限。';
-    }));
+    ui.ending(state,()=>ui.confirmRestart(restart,ending));
+  }
+  function settings() {
+    ui.settings(state,{ending,restart});
   }
   function end() {
     if (state.done) return ending();
@@ -2150,7 +2234,7 @@ module.exports=function monthFlow(game,{doc,host,store,ui,view,update}) {
       ui.review(pair,june?()=>ui.pages(state,monthOpening):state.done?()=>ui.finale(state,ending):monthOpening);
     });
   }
-  return {monthOpening,care,end};
+  return {monthOpening,care,end,settings};
 };
 
 },
@@ -2702,6 +2786,78 @@ function suffocate(s,n) {
   return victims;
 }
 module.exports={residents,freeze,living,suffocate,fishName,tilapia,eutrophic};
+
+},
+"./settings-ui": function(module, require) {
+'use strict';
+const {months}=require('./catalog');
+const journal=require('./journal');
+
+module.exports=function settingsUI({element,button,present,show,photo,summerUI}) {
+  // Reserved for a future player. No audio, network or save dependencies.
+  function musicRow() {
+    const row=element('div','背景音樂');
+    row.className='music-row';
+    row.append(element('small','尚未開放'));
+    return row;
+  }
+  function confirmRestart(restart,cancel) {
+    const confirm=button('重新開始',restart);
+    confirm.className='restart';
+    present(element('h2','回到一月？'),
+      element('p','重新開始會清除這一輪的進度、相簿和選擇紀錄，無法復原。'),
+      button('取消',cancel),confirm);
+  }
+  function settings(s,{ending,restart}) {
+    function menu() {
+      const panel=element('article');
+      panel.className='settings';
+      panel.append(element('h2','設定'),
+        button('回顧',()=>recap(s.m)),
+        button('回到一月',()=>confirmRestart(restart,menu)),
+        musicRow());
+      show(panel);
+    }
+    function recap(month) {
+      const title=months[month-1];
+      const page=element('article');
+      page.className='recap';
+      const head=element('div');
+      head.append(element('h2',title+'回顧'),button('回到設定',menu));
+      page.append(head);
+      if(s.m>1) {
+        const tabs=element('div');
+        tabs.className='recap-months';
+        for(let m=1;m<=s.m;m++) tabs.append(button(m+' 月',()=>recap(m),m===month));
+        page.append(tabs);
+      }
+      const back=()=>recap(month);
+      if(month===5 && s.mayRoad?.read) page.append(button('重看五月新聞',()=>summerUI.road(s,back,'回到五月回顧')));
+      if(month===6 && s.epilogue?.length) page.append(button('重看六月',()=>summerUI.pages(s,back,true)));
+      if(s.done) page.append(button('年度紀錄',ending));
+      const pair=s.photos[month-1];
+      if(pair) {
+        pair.forEach((url,i)=>{
+          const img=photo(url);
+          img.alt=title+' · '+(i?'街角池塘':'公園廣場');
+          page.append(img);
+        });
+      }
+      const lines=journal.choices(s,month);
+      if(!pair && month===s.m && !s.done) {
+        page.append(element('p',(lines.length?'':'這個月還沒有紀錄。')+'月底會在這裡留下公園和池塘的照片。'));
+      } else if(!pair && !lines.length) page.append(element('p','這個月沒有留下紀錄。'));
+      if(lines.length) {
+        const log=element('ol');
+        for(const line of lines) log.append(element('li',line));
+        page.append(log);
+      }
+      show(page);
+    }
+    menu();
+  }
+  return {settings,confirmRestart};
+};
 
 },
 "./sprites": function(module, require) {
@@ -3546,7 +3702,7 @@ module.exports=function summerUI({dialog,element,button,show,host}) {
     dialog.scrollTop=0;
     host.requestAnimationFrame(frame);
   }
-  function road(s,complete) {
+  function road(s,complete,backLabel='回到公園') {
     function news() {
       const paper=element('article');
       paper.className='news';
@@ -3554,7 +3710,7 @@ module.exports=function summerUI({dialog,element,button,show,host}) {
         element('h2','狗群追車，騎士在公園路口摔傷'),
         element('p','今天下午，一名機車騎士行經公園時遭多隻狗追趕，緊急煞車後摔倒。附近民眾叫來救護車，騎士已送醫。'),
         element('p','里辦公處已通報動保單位，將到場了解犬隻活動情形。'));
-      dialog.replaceChildren(paper,button('回到公園',complete),button('重播動畫',()=>road(s,complete)));
+      dialog.replaceChildren(paper,button(backLabel,complete),button('重播動畫',()=>road(s,complete,backLabel)));
       dialog.oncancel=e=>{e.preventDefault();dialog.close();dialog.oncancel=null;complete();};
       dialog.showModal();
       dialog.scrollTop=0;
@@ -3593,7 +3749,7 @@ module.exports=function summerUI({dialog,element,button,show,host}) {
   }
   function appendReport(page,s,replay) {
     if(s.epilogue?.length) page.append(button('重看六月',()=>pages(s,replay,true)));
-    if(s.mayRoad) page.append(button('重看五月新聞',()=>road(s,replay)));
+    if(s.mayRoad) page.append(button('重看五月新聞',()=>road(s,replay,'回到年度紀錄')));
     const refs=element('details');
     refs.append(element('summary','故事背後的台灣新聞'),
       element('p','故事取材自不同報導。小橘、黃鸝一家和路口的遭遇是虛構情節，並非同一件新聞的經過。'));
