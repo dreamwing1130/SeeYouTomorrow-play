@@ -2473,6 +2473,9 @@ function ageInventory(s) {
     s.bag[id]=0;
   }
 }
+function remaining(s,{id,spoiled}) {
+  return (spoiled ? s.spoiled : s.bag)?.[id] ?? 0;
+}
 function discard(s,id) {
   if(s.done || !labels[id] || !s.spoiled?.[id]) return false;
   s.spoiled[id]--;
@@ -2481,7 +2484,7 @@ function discard(s,id) {
 }
 // Existing saves may still contain an opened can from a previous visit.
 const dropLabel=id=>id===4?'罐頭（開封隔夜）':labels[id];
-module.exports={dropLabel,labels,ids,ageInventory,discard};
+module.exports={dropLabel,labels,ids,ageInventory,remaining,discard};
 
 },
 "./gestures": function(module, require) {
@@ -2695,7 +2698,7 @@ module.exports={draw,patches};
 'use strict';
 const {foods}=require('./catalog');
 const {purchase,placeFood}=require('./state');
-const {discard,labels,dropLabel}=require('./freshness');
+const {remaining,discard,labels,dropLabel}=require('./freshness');
 const uncle=require('./uncle');
 const wetland=require('./wetland');
 const contact=require('./contact');
@@ -2706,10 +2709,13 @@ const story=require('./story');
 // A cancelled month change leaves the selected food ready for placement.
 module.exports=function interactions(game,{ui,view,update,end}) {
   const {state}=game;
+  function placementHint() {
+    return '點草地或池水放下'+game.selected.name+'，點天空取消。';
+  }
   function turn() {
     state.p = 1 - state.p;
     const arrival=state.p ? uncle.arrival(state) : '長椅旁傳來窸窣聲。';
-    update(game.selected ? '點一下畫面下半部，放下'+game.selected.name : arrival);
+    update(game.selected ? placementHint() : arrival);
     view.draw(state,game.world);
   }
   function inventory(shop) {
@@ -2720,11 +2726,13 @@ module.exports=function interactions(game,{ui,view,update,end}) {
         inventory(true);
       } else {
         game.selected = {id,spoiled,name:spoiled ? labels[id] : foods[id].name};
-        update('點地面或池水放下' + game.selected.name + '。點上方天空取消。');
+        update(placementHint());
       }
     }, id => {
-      if (game.selected?.spoiled && game.selected.id===id) game.selected=null;
-      if (discard(state,id)) update('丟掉了一份'+labels[id]+'。');
+      if (discard(state,id)) {
+        if (game.selected && !remaining(state,game.selected)) game.selected=null;
+        update('丟掉了一份'+labels[id]+'。');
+      }
       inventory(false);
     });
   }
@@ -2749,7 +2757,7 @@ module.exports=function interactions(game,{ui,view,update,end}) {
       }
       const losses=state.lostFish||0;
       if (!placeFood(state, game.selected.id, x, y, game.selected.spoiled)) return update('請放在畫面下方的草地或池水中央。');
-      game.selected = null;
+      if (!remaining(state,game.selected)) game.selected=null;
       const reaction=require('./autumn').breakPromise(state,state.p);
       if(reaction) return update(reaction);
       if(state.autumn?.empty || (state.autumn?.crisis && !world.animals.some(a=>a.p===state.p))) return update('沒有任何動靜。食物原封不動地留在那裡。');
@@ -2757,6 +2765,7 @@ module.exports=function interactions(game,{ui,view,update,end}) {
         world.quiet=world.time+45;
         return update(uncle.reaction(state));
       }
+      if (game.selected) return update('可以繼續放下'+game.selected.name+'，點天空取消。');
       return update('食物放好了。點剩下的食物可以清理。');
     }
     const at=foodAt(x,y);
@@ -3084,6 +3093,7 @@ const summer=require('./summer');
 const uncle=require('./uncle');
 const {eutrophic,isAcute}=require('./ecology');
 const storage=require('./storage');
+const {remaining}=require('./freshness');
 const renderer=require('./renderer');
 const dialogs=require('./dialogs');
 const interactions=require('./interactions');
@@ -3099,6 +3109,7 @@ function mount(doc, host) {
   function update(text) {
     get('date').textContent = months[state.m-1] + (state.done ? ' · 完' : '');
     get('end').textContent=state.done?'結局回顧':state.m===12?'年度回顧':'進入下一月';
+    get('feed').textContent=game.selected ? '餵食 ×'+remaining(state,game.selected) : '餵食';
     get('cash').textContent = state.care?.debt?'欠 '+state.care.debt+' 元':'NT$ '+state.money;
     get('place').textContent = state.p ? '街角池塘' : '公園廣場';
     get('place').hidden=state.m>=6;
