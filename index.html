@@ -230,6 +230,948 @@ header { padding-block:6px; }
   <script>(() => {
   'use strict';
   const modules = {
+"./animals/bird-pen": function(module, require) {
+'use strict';
+const ink='#172c3b',ivory='#fffce3',shadow='#23556877';
+
+// Short stepped strokes keep necks, bills and plumes on the pixel grid.
+function stroke({R},x,y,u,v,width,color) {
+  const n=Math.max(1,Math.ceil(Math.max(Math.abs(x-u),Math.abs(y-v))));
+  for(let i=0;i<=n;i++) R(x+(u-x)*i/n,y+(v-y)*i/n,width,width,color);
+}
+function eye({R,oval},x,y,color) {
+  oval(x,y,1.5,1.5,ink);
+  oval(x,y,1,1,color);
+  R(x,y-.5,1.5,1.5,ink);R(x-.5,y-.5,.5,.5,ivory);
+}
+function ripple({R,oval},t,r) {
+  oval(0,0,r-1,1.5,shadow);
+  const d=(t%28)/7;
+  for(const k of [-1,1]) {
+    R(k*(r+d)-3,.5,6,.5,'#fffcd8');
+    R(k*(r+d+2)-2,1.5,5,.5,'#8ddfe4');
+  }
+  R(-r*.5+d,2,r,.5,'#c6fff2');
+}
+module.exports={ink,ivory,stroke,eye,ripple};
+
+},
+"./animals/cat/art": function(module, require) {
+'use strict';
+const {cats}=require('./coats');
+function draw({R,oval},a,time) {
+  const {x,y}=a;
+  let b = '#462c30',
+    o = a.j%3 === 1 ? '#88818b' : a.j%3 === 2 ? '#4b4152' : '#ef872f',
+    w = '#fff6d9',
+    r = '#b14b23';
+  const coat=cats[a.j-3],pattern=Math.floor(a.j/3);
+  if(coat) [o,r]=coat;
+  const low=a.crouch || 0, reach=a.reach || 0;
+  if (!a.portrait) oval(x, y, 16, 2, '#799750');
+  for (let j = 0; j < 19; j++) {
+    let u = x - 14 - Math.round(4 * Math.sin(j / 6));
+    R(u - j*(reach*.65+low*.32) + (a.tail||0)*j*.18, y - j*(1-.74*reach-.35*low) - 4, 5, 3, j > 15 ? w : j % 7 < 3 ? r : o);
+  }
+  oval(x - 4, y - 9+low*2, 12+reach*3, 9-low*2, o);
+  oval(x + 4, y - 10+low*2, 6, 9-low*2, w);
+  if (reach) {
+    for (let side of [-1,1]) for (let leg of [0,1]) {
+      const tip=side*(7+leg*5+reach*12);
+      const py=-3-(leg*3+2)*reach;
+      R(side>0?5:tip,py,Math.abs(tip)-3,4,leg?r:o);
+      R(tip-2,py,5,4,w);
+    }
+  } else for (let j of [-11, -5, 1, 7]) R(x + j + (j < 0 ? a.foot : -a.foot), y - 3, 5, 4, w);
+  for (let j of [-12, -8, -4]) R(x + j, y - 16+low*4, 2, 5, r);
+  if(coat) {
+    if(pattern%2) oval(x-8,y-8+low*2,5,3,w);
+    if(pattern===2 || pattern===3) oval(x-11,y-11+low*2,4,4,r);
+    if(pattern>=4) R(x-11,y-16+low*2,4,12,w);
+  }
+  let v = y - 17 + low*7 - (a.look||0)*3 + (a.eat || a.stage>=2 ? 5 : 0);
+  for (let j = 0; j < 9; j++) for (let z of [-1, 1]) {
+    R(x + 5 + z * 9 - (z === 1 ? j : 0), v - 14 + j, j + 1, 1, r);
+    if (j > 2) R(x + 5 + z * 7 - (z === 1 ? j - 3 : 0), v - 14 + j, j - 2, 1, '#ffb398');
+  }
+  oval(x + 5, v, 11, 8, o);
+  for (let j of [2, 5, 8]) R(x + j, v - 8, 1, 4, r);
+  if(pattern===2 || pattern===5) R(x+4,v-7,3,10,w);
+  for (let z of [-1, 1]) {
+    R(x + 4 + z * 5, v - 2, 3, 4, b);
+    R(x + 4 + z * 5, v - 2, 1, 1, w);
+    oval(x + 5 + z * 2, v + 4, 4, 3, w);
+    for (let j of [2, 5]) R(x + (z < 0 ? -9 : 12), v + j, 7, 1, b);
+  }
+  R(x + 4, v + 2, 3, 2, '#a14444');
+  if (a.love > time) {
+    R(x, y - 38, 4, 4, '#dd3355');
+    R(x + 5, y - 38, 4, 4, '#dd3355');
+    R(x + 2, y - 35, 5, 4, '#dd3355');
+  }
+}
+module.exports={draw};
+
+},
+"./animals/cat/behavior": function(module, require) {
+'use strict';
+const {unit,ease,arc}=require('./animals/motion');
+const {CAT}=require('./catalog');
+const {pet}=require('./animals/land');
+
+function count(s) {
+  const history=s.done && s.finalResidents || s.h;
+  return Math.min(3,1+(history[CAT]||0));
+}
+function homes(s) {
+  return [[CAT,79,144],[CAT,29,160,1],[CAT,251,166,2]].slice(0,count(s));
+}
+function stalk(a,t,again) {
+  const creep=ease(unit(t,350,1250)),leap=unit(t,1920,680);
+  const height=arc(leap);
+  const crouch=ease(unit(t,100,720))-unit(t,1850,130)+arc(unit(t,2600,440));
+  const cat={...a,x:79+30*creep+55*leap,y:144-30*height,
+    moving:creep>0 && creep<1,phase:t/82,crouch,reach:height,
+    tail:Math.sin(t/125)*crouch,look:arc(unit(t,2800,1150))};
+  if(again) {
+    cat.x=320-cat.x;
+    cat.y+=12*leap-7*height;
+    cat.left=true;
+  }
+  return cat;
+}
+function pounceAtNest(t) {
+  const leap=unit(t,1770,690);
+  return {x:81+37*ease(unit(t,320,1250))+81*leap,
+    y:82-21*leap-28*arc(leap),crouch:1-leap,reach:arc(leap)};
+}
+module.exports={
+  stalk,pounceAtNest,
+  ...pet,kind:'cat',speed:.85,range:48,pause:32,count,homes,
+  diet:{interest:[1,3,1,0,3],risk:[1,0,1,0,0]},
+  signs:['牠沒再追著樹影跑了。','牠乾嘔了幾下，縮在原地。','牠側躺著，連抬頭都很費力。'],
+  first:()=>'「看你一身橘，就叫小橘吧。」牠伸了個懶腰。',
+  petted:who=>who+'瞇起眼睛，用臉頰蹭了蹭你的手。'
+};
+
+},
+"./animals/dog/art": function(module, require) {
+'use strict';
+const {WHITE,BLACK,SPOTTED}=require('./catalog');
+const {dogs}=require('./coats');
+const base={[WHITE]:'#fff5da',[BLACK]:'#383744',[SPOTTED]:'#ba7848'};
+function draw({R,oval},a,time) {
+  const {x,y,i}=a,ink='#302838',w='#fff8de';
+  const t=a.stage ? 2 : Math.floor(Math.sin(time/3)*2);
+  const coat=dogs[a.j-3],k=coat ? coat[0] : base[i];
+  const pattern=Math.floor(a.j/3);
+  if (!a.portrait) oval(x, y + 1, 16, 3, '#779655');
+  let h = y - 12 + (a.eat || a.stage>=2 ? 6 : 0);
+  R(x - 15, y - 12, 5, 10, k);
+  R(x - 19, y - 16 + t, 6, 7, k);
+  oval(x, y - 9, 13, 8, k);
+  for (let base of [-9, 5]) {
+    const j = base + (base < 0 ? a.foot : -a.foot);
+    R(x + j, y - 7, 5, 8, k);
+    R(x + j, y - 2, 6, 3, i===BLACK ? k : w);
+  }
+  if (i===SPOTTED && !coat) R(x - 6, y - 16, 4, 8, w);
+  if(coat) {
+    const patch=coat[1];
+    R(x-19,y-16+t,4,4,pattern%2 ? w : patch);
+    if(pattern===2 || pattern===4) oval(x-3,y-13,8,4,patch);
+    else oval(x-8,y-11,4,4,patch);
+    if(pattern===3 || a.j===5) oval(x-1,y-7,3,3,patch);
+    if(pattern===4) R(x-7,y-16,3,10,w);
+  }
+  oval(x + 8, h - 4, 10, 9, k);
+  for (let j of [0, 12]) {
+    const ear=coat ? (j===0 || pattern===3 ? coat[1] : k) : i===SPOTTED ? ink : k;
+    R(x + j, h - 16, 5, 10, ear);
+    R(x + j + 1, h - 15, 2, 4, '#e99781');
+    R(x + j + 2, h - 6, 2, 3, ink);
+    if(coat && i===BLACK) R(x+j+2,h-6,1,1,w);
+  }
+  oval(x + 9, h, 5, 3, i===BLACK && !coat ? '#80726e' : w);
+  R(x + 8, h - 2, 3, 2, ink);
+  if (a.love > time) {
+    R(x - 3, y - 36, 4, 5, '#e65453');
+    R(x + 2, y - 36, 4, 5, '#e65453');
+    R(x, y - 33, 4, 5, '#e65453');
+  }
+}
+module.exports={draw};
+
+},
+"./animals/dog/behavior": function(module, require) {
+'use strict';
+const {unit,ease,arc}=require('./animals/motion');
+const {WHITE,BLACK,SPOTTED}=require('./catalog');
+const {pet}=require('./animals/land');
+
+const introductions={
+  [WHITE]:'「小白，明天見！」白狗把頭靠了過來。',
+  [BLACK]:'「小白，你還帶朋友來喔？那你就是小黑。」',
+  [SPOTTED]:'「怎麼又多了一隻……好啦，你就叫小花。」'
+};
+function homes(s) {
+  const group=[[WHITE,209,141]];
+  if(s.dogs>=2) group.push([BLACK,276,133]);
+  if(s.dogs>=3) group.push([SPOTTED,158,164]);
+  return group;
+}
+function chaseScooter(t,index) {
+  const sprint=unit(t,730+index*230,2450);
+  const stop=ease(unit(t,3150+index*75,740));
+  return {x:373-(222-index*40)*sprint+stop*(14+index*6),
+    y:[122,156,135][index]-Math.abs(Math.sin(t/89+index))*4*(1-stop),
+    left:true,moving:stop<1};
+}
+function retrieve(t) {
+  const enter=ease(unit(t,3900,1320)),exit=ease(unit(t,5650,1810));
+  const turn=unit(t,5400,350);
+  const x=360-161*enter-24*turn+184*exit;
+  const y=155-3*Math.abs(Math.sin(t/100))*(1-arc(enter)*.3);
+  const left=t<5580;
+  const mouth=t>=5350 ? {x:x+(left?-15:15),y:y-(t<5680?4:12)} : null;
+  return {pose:{x,y,left,moving:enter<1||exit>0,eat:t>4960&&t<5680},mouth};
+}
+module.exports={
+  chaseScooter,retrieve,
+  ...pet,kind:'dog',speed:1.45,homes,keepAppetite:true,
+  diet:{interest:[2,3,2,2,3],risk:[1,0,1,1,0]},
+  signs:['牠慢慢走過來，尾巴垂得很低。','牠吐了，舔了舔嘴角，又低頭嗅了嗅。','牠想站起來，後腳卻撐不住。'],
+  first:a=>introductions[a.i],
+  friendly:a=>a.i===WHITE,
+  petted:who=>'你摸了摸'+who+'的頭。手才停下來，牠又往上頂了一下。',
+  acute:food=>food.i===3,
+  warning:who=>who+'吞下了水果裡的葡萄。葡萄可能讓狗急性腎損傷，現實中請立即聯絡獸醫。'
+};
+
+},
+"./animals/fish": function(module, require) {
+'use strict';
+
+function ready(a,frame) {
+  const {time,world,swim}=frame;
+  if(a.dead) {
+    a.y=122+4*(a.j%3)+Math.sin(time*.11+a.j);
+    a.x=a.hx+3*Math.sin(time*.035+a.j);
+    return false;
+  }
+  if(a.temp && a.gasp) {
+    swim(a,world.animals,time,null);
+    return false;
+  }
+  if(a.stage>=3 || a.gasp) {
+    a.moving=false;
+    a.goal=null;
+    const phase=time*(.04+.008*(a.j%4))+a.j*2.4;
+    a.y+=(128+4*Math.sin(phase)+3*(a.j%3)+this.surfaceOffset-a.y)*.12;
+    a.x+=(a.hx+10*Math.cos(phase)-a.x)*.04;
+    return false;
+  }
+  return (a.placedUntil ?? 0)<=time;
+}
+function act(a,frame) {
+  const {time,world,state,swim}=frame;
+  const food=frame.foodFor(a);
+  if(!food && !a.temp && state.p && world.uncle.left) {
+    swim(a,world.animals,time,world.uncle);
+    frame.uncleFeed(a,world.uncle,time);
+    return;
+  }
+  swim(a,world.animals,time,food,world.channel);
+  if(food && Math.hypot(a.x-food.x,a.y-food.y)<32) return food;
+}
+function startle(a,time,who) {
+  a.scared=time+13;
+  a.escapeX=a.x<160 ? a.x+82 : a.x-82;
+  a.vx=a.vy=0;
+  return '水面一晃，'+who+'一甩尾就游遠了。';
+}
+function retreat(a,time,stride) {
+  if(time>=a.scared) {
+    a.scared=0;
+    return false;
+  }
+  stride(a,Math.max(-9,Math.min(9,a.escapeX-a.x)),0);
+  return true;
+}
+module.exports={
+  ready,act,startle,retreat,immobileAt:Infinity,aquatic:true,hitOffset:0,keepAppetite:true,
+  diet:{interest:[3,2,3,2,2],risk:[2,2,0,1,2]},
+  signs:['牠沒跟上搶食的魚群。','牠游得歪歪斜斜。','牠在水面側著身，幾乎游不動。'],
+  first:()=>'水面下閃過一抹紅。'
+};
+
+},
+"./animals/grey-heron/art": function(module, require) {
+'use strict';
+const {ink,ivory,stroke,eye,ripple}=require('./animals/bird-pen');
+function grey(p,t) {
+  const {R,oval}=p;
+  ripple(p,t,13);
+  // Yellow shins, a thin white S-neck, slate flight feathers and a crest.
+  for(const d of [-1,1]) {
+    stroke(p,d*3,-17,d*4,-10,2,'#5e5842');
+    stroke(p,d*4,-9,d*5-2,-1,1.5,'#a0793e');
+    R(d*4,-9,.5,8,'#ffd373');
+  }
+  oval(1,-20,13,7,'#354858');
+  oval(-1,-21,12,7,'#c7d8d6');
+  oval(-8,-21,6,7,ivory);
+  for(let i=0;i<10;i++) {
+    const x=-6+i;
+    stroke(p,x,-23,x+13,-16,2,i<5?'#233949':'#496076');
+  }
+  oval(3,-23,11,5,'#778ea1');
+  oval(2,-24,9,4,'#9aafbc');
+  for(let i=0;i<3;i++) stroke(p,1+i*2,-26+i*1.5,10+i*2,-22+i*1.5,1,'#cbd4d1');
+  const nod=Math.sin(t*.058)*1.5;
+  for(let j=0;j<22;j++) {
+    const u=j/21;
+    const x=-11-3*Math.sin(u*6)-u*(4+nod);
+    const w=6-2*u;
+    R(x-2,-22-j,w+1,2,'#394954');
+    R(x-1.5,-22-j,w,2,'#c4d2d4');
+    R(x-.5,-22-j,w-2,2,ivory);
+    if(j%5<2 && j<14) R(x-1,-22-j,1,2,'#425063');
+  }
+  const x=-15-nod;
+  oval(x,-43,6.5,4,'#516272');
+  oval(x,-43,6,3.5,ivory);
+  stroke(p,x-1,-45,x+6,-46,1.5,ink);
+  stroke(p,x+5,-46,x+12,-43,1,ink);
+  stroke(p,x+6,-44,x+10,-41,.5,ink);
+  for(let i=0;i<13;i++) {
+    R(x-5-i,-44+i*.15,1,4-i*.25,'#a45a31');
+    R(x-5-i,-44+i*.15,1,2-i*.1,'#ffb842');
+  }
+  eye(p,x-3,-43.5,'#ffce39');
+}
+module.exports={draw:grey};
+
+},
+"./animals/grey-heron/behavior": function(module, require) {
+'use strict';
+const id='grey';
+const note='蒼鷺站了好久。水裡的倒影晃了好幾次，牠才抬起一隻腳。';
+function pose({stage,winter}) {
+  if(stage<2 || !winter) return null;
+  return {id,x:stage>=5?261:238,y:118,w:21,h:49};
+}
+// The bill reaches beyond the body near the top of the silhouette.
+const leftReach=(b,y)=>y<b.y-32?34:b.w;
+module.exports={id,note,pose,leftReach};
+
+},
+"./animals/kingfisher/art": function(module, require) {
+'use strict';
+const {ink,ivory,stroke,eye,ripple}=require('./animals/bird-pen');
+function king(p,t,b) {
+  const {R,oval,g}=p;
+  if(b.dive) {
+    g.rotate((b.returning?-1:1)*Math.min(1,b.dive*4)*.83);
+    const lift=6+Math.sin(t*1.8)*5;
+    stroke(p,-4,-8,-14,-9-lift,4,'#194977');
+    stroke(p,-4,-8,-12,-9-lift,2,'#24c2cd');
+  }
+  R(-4,-2,2,3,'#b64b28');R(0,-2,2,3,'#b64b28');
+  stroke(p,-5,-6,-11,-3,3,'#15416c');
+  stroke(p,-5,-6,-11,-4,1,'#0ab1d7');
+  oval(-2,-7,6,6,'#163957');
+  oval(0,-7,5,5,'#ef792f');oval(2,-6,2,3,'#ffb436');
+  oval(-4,-8,4,4,'#0475a4');
+  stroke(p,-4,-11,-9,-5,1.5,'#20d9dd');
+  R(-6,-8,2,1,'#7df2e1');R(-4,-6,1,1,'#4cdddc');
+  oval(1,-14,6.5,5,ink);oval(1,-15,6,4,'#12567e');
+  for(let i=0;i<4;i++) R(-3+i*2,-17-(i%2),1.5,1,'#62f1df');
+  R(-5,-14,11,2,'#098bab');R(-4,-12,4,3,ivory);
+  R(0,-13,4,3,'#fb822b');R(3,-10,3,2,ivory);
+  R(5,-14,7,2,ink);R(11,-13.5,5,1,ink);
+  R(5,-12,6,.5,'#db6c34');eye(p,3,-14,'#78e6db');
+}
+function before(p,t) {
+  const phase=t%156;
+  if(phase>=120 && phase<140) p.scaled(72,133,1,pen=>ripple(pen,phase-120,7));
+}
+module.exports={draw:king,before};
+
+},
+"./animals/kingfisher/behavior": function(module, require) {
+'use strict';
+const id='king';
+const note='翠鳥把頭偏向水面。才一眨眼，那抹藍就從枝頭掠了下來。';
+function pose({stage,t}) {
+  if(stage<3) return null;
+  const phase=t%156;
+  const dive=phase<112 || phase>=134 ? 0 : phase<120 ? (phase-112)/8 : (134-phase)/14;
+  return {id,x:51+21*dive,y:91+40*dive,w:14,h:19,dive,returning:phase>=120 && phase<134};
+}
+module.exports={id,note,pose};
+
+},
+"./animals/koi/art": function(module, require) {
+'use strict';
+function koi({R,oval,g}, a, time) {
+  const j = a.j;
+  const colors = ['#ed522d','#e28d23','#ce4225','#ff762b'];
+  const red = a.dead ? '#ba8772' : colors[j % 4];
+  const cream = a.dead ? '#e2dfc6' : j % 4 === 1 ? '#ffe685' : '#fff6de';
+  const wave = a.dead ? 0 : (a.gasp ? .25 : 1)*Math.sin(time * (.28 + j % 3 * .06) + j * 2.4);
+  const reach = [10,8,11,9][j % 4];
+  g.save();
+  g.translate(Math.round(a.x*2)/2, Math.round(a.y*2)/2);
+  if (a.dead) g.scale(1,-1);
+  if (a.left ?? (j % 2 === 1)) g.scale(-1,1);
+  oval(-1,6,reach-1,1,'#29778580');
+  for (let n=0; n<7; n++) {
+    const x=-reach+2-n, y=wave*n*.4;
+    const h=1+Math.floor(n*.7);
+    const split=Math.max(0,n-3);
+    for(const sign of [-1,1]) R(x,y+(sign<0?-h:split),1,h-split+1,n>=5?cream:red);
+  }
+  oval(-2,-3,4,2,red);
+  oval(0,0,reach,4,'#c66b43');
+  oval(.5,-.5,reach-1,4,cream);
+  oval(-reach*.51,-.5,2+j%2,3,red);
+  oval(3,-2,3,2,red);
+  if(j%3===2)oval(-1,1,2,2,'#473945');
+  R(-3,-3.5,4,.5,'#fff');
+  R(1,2,3,2,'#f29646');
+  R(0,4,2,.5,cream);
+  R(reach-3,-2,1.5,2,'#332533');
+  R(reach-3,-2,.5,.5,'#fff');
+  R(reach-1,.5,2,.5,'#b04932');
+  if (a.dead) {
+    R(reach-4,-2,4,1,'#3f3333');
+    R(-6,0,10,2,'#eee9d9');
+  } else if (a.gasp || a.stage>=2) {
+    const h=(time+3*j)%12;
+    oval(reach,-1,1,h<6?1.5:.5,'#773f38');
+    oval(reach+1,-3-h*.55,1.5,1.5,'#effde8');
+    oval(reach+1,-3-h*.55,1,1,'#739986');
+    R(-6,4,11,.5,'#e6e8bc');
+  } else if (a.eat) {
+    R(6,-6-time%4,1,1,'#fff');
+    R(10,-5,2,.5,'#eeffff');
+    R(-5,7,12,.5,'#96e6db');
+  }
+  g.restore();
+}
+
+module.exports={draw:koi};
+
+},
+"./animals/koi/behavior": function(module, require) {
+'use strict';
+const fish=require('./animals/fish');
+module.exports={
+  ...fish,kind:'koi',surfaceOffset:0,surfaceName:'錦鯉',
+  visitor:{interval:6,limit:17,entryY:n=>124+(n*17)%41}
+};
+
+},
+"./animals/land": function(module, require) {
+'use strict';
+
+// Handle inactive poses before allowing an individual action.
+function ready(a,frame) {
+  if(a.dead) return false;
+  if(a.stage>=3) {
+    a.moving=false;
+    a.goal=null;
+    if(a.y<120) a.y=Math.min(120,a.y+3);
+    return false;
+  }
+  return (a.placedUntil ?? 0)<=frame.time;
+}
+
+// Called as rule.act(animal, frame). Only flock.tick can consume a portion.
+function act(a,frame) {
+  const {time,world}=frame;
+  const fleeing=this.flockFlight && time<world.flee;
+  const food=fleeing ? null : frame.foodFor(a);
+  if(!food && !fleeing && this.canRoam(a)) {
+    frame.roam(a);
+    return;
+  }
+  a.goal=null;
+  a.wait=0;
+  let target={x:a.hx,y:a.hy};
+  if(food) target=frame.landing(a,food);
+  else a.seat=null;
+  if(fleeing) target={x:a.j%2 ? 300 : 16,y:-18};
+  const distance=Math.hypot(a.x-target.x,a.y-target.y);
+  const pace=food ? [.5,.68,.9,1.12][this.diet.interest[food.i]] : 1;
+  const speed=this.approach*pace/(1+a.stage*.35);
+  const step=Math.min(1,speed/(distance || 1));
+  frame.stride(a,(target.x-a.x)*step,(target.y-a.y)*step);
+  if(distance>=10) return;
+  if(!food) {
+    a.gone=a.temp;
+    return;
+  }
+  if(!target.near || distance>4) return;
+  a.left=food.x<a.x;
+  return food;
+}
+
+function startle(a,time,who) {
+  a.scared=time+48;
+  a.escapeX=a.x<160 ? -28 : 348;
+  return '你的手才剛伸出去，'+who+'就嚇得'+(this.bird?'飛':'跑')+'走了。';
+}
+function retreat(a,time,stride) {
+  const returning=time>=a.scared;
+  const x=returning?a.hx:a.escapeX;
+  const y=returning?a.hy:this.bird?-22:a.y;
+  const d=Math.hypot(x-a.x,y-a.y);
+  const speed=returning?5:this.escapeSpeed;
+  const step=Math.min(1,speed/(d||1));
+  stride(a,(x-a.x)*step,(y-a.y)*step);
+  if(returning && d<=speed) a.scared=0;
+  return true;
+}
+
+const ground={
+  ready,act,startle,retreat,immobileAt:Infinity,hitOffset:10,escapeSpeed:8,approach:5,
+  canRoam:a=>!a.temp && a.y>=115,
+  width:11,height:7,gap:11,edge:15,top:119,range:85,pause:17,hop:1
+};
+const pet={...ground,pet:true,immobileAt:2,approach:3,
+  width:18,height:13,gap:20,edge:23,top:137};
+const bird={...ground,bird:true,immobileAt:3,escapeSpeed:11};
+const flockBird={...bird,flockFlight:true,approach:9};
+module.exports={ground,pet,bird,flockBird};
+
+},
+"./animals/little-grebe/art": function(module, require) {
+'use strict';
+const {ink,ripple}=require('./animals/bird-pen');
+function grebe(p,t,b) {
+  const {R,oval,g}=p;
+  ripple(p,t,b.dip?13:10);
+  if(b.dip===1) {
+    for(let i=0;i<3;i++) R((t+i*3)%11-4,-(t+i*5)%6,1.5,1.5,'#d9fbde');
+    return;
+  }
+  g.translate(0,3*b.dip);
+  oval(-1,-3,9,3.5,'#473737');oval(-2,-3,7,3,'#775343');
+  oval(-3,-4,5,2,'#a4704d');R(-8,-4,5,1,'#d6ac72');
+  R(-10,-1,15,1,'#dccaa0');
+  g.translate(5,-5+Math.sin(t*.17)*.5);
+  g.rotate(b.dip*1.7);
+  oval(-1,-2,4,4,'#98442a');
+  oval(0,-6,4.5,4.5,'#322b30');oval(0,-4,4,3,'#ad5228');
+  R(3,-6,5,2,ink);R(7,-6,2,1,ink);
+  R(3,-6,2,2,'#fff280');
+  R(1,-8,2,2,ink);R(1,-8,1,1,'#ffca65');
+}
+module.exports={draw:grebe};
+
+},
+"./animals/little-grebe/behavior": function(module, require) {
+'use strict';
+const id='grebe';
+const note='小鸊鵜潛進水裡。你還在看那圈波紋，牠已經從旁邊探出頭來。';
+function pose({stage,t}) {
+  if(stage<4) return null;
+  const phase=t%184,angle=t*.023;
+  const dip=phase>118 && phase<140 ? Math.min(1,(phase-118)/5,(140-phase)/5) : 0;
+  return {id,x:126+24*Math.sin(angle),y:126+1.5*Math.sin(angle*2),w:14,h:16,left:Math.cos(angle)<0,dip};
+}
+const submerged=b=>b.dip===1;
+module.exports={id,note,pose,submerged};
+
+},
+"./animals/moorhen/art": function(module, require) {
+'use strict';
+const {ink,ivory,stroke,eye,ripple}=require('./animals/bird-pen');
+function hen(p,t) {
+  const {R,oval}=p;
+  ripple(p,t+5,14);
+  const tail=-9+Math.sin(t*.14)*1.5;
+  stroke(p,-9,-7,-13,tail,4,ink);
+  stroke(p,-9,-5,-12,tail+3,2,ivory);
+  oval(-1,-5,11,5.5,ink);
+  oval(-3,-6,8,4,'#56453c');oval(-3,-7,6,2,'#745644');
+  stroke(p,-9,-5,-3,-3,1.5,ivory);R(-3,-4,5,1,ivory);
+  oval(6,-8,5,6,'#293942');
+  const h=-14+Math.sin(t*.16);
+  oval(7,h,5,5,ink);
+  R(10,h-4,3,6,'#d42f2d');
+  R(11,h,5,2,'#ff3629');R(15,h,3,1.5,'#ffe353');
+  R(10,h-4,2,1,'#ff7a42');eye(p,7,h-1,'#fc503c');
+}
+module.exports={draw:hen};
+
+},
+"./animals/moorhen/behavior": function(module, require) {
+'use strict';
+const id='hen';
+const note='紅冠水雞從荷葉邊游過，尾巴一翹，露出一小片白。';
+function pose({stage,winter,t}) {
+  if(stage<5) return null;
+  const angle=t*.017;
+  return {id,x:winter?221+8*Math.cos(angle):235+23*Math.cos(angle),y:126+1.5*Math.sin(angle*2),w:16,h:21,left:Math.sin(angle)>=0};
+}
+module.exports={id,note,pose};
+
+},
+"./animals/motion": function(module, require) {
+'use strict';
+// Cutscenes use elapsed milliseconds. Sampling a pose never advances the world.
+const unit=(t,start,duration)=>Math.max(0,Math.min(1,(t-start)/duration));
+const ease=x=>x*x*(3-2*x);
+const arc=x=>4*x*(1-x);
+module.exports={unit,ease,arc};
+
+},
+"./animals/night-heron/art": function(module, require) {
+'use strict';
+const {ink,ivory,stroke,eye}=require('./animals/bird-pen');
+function night(p,t) {
+  const {R,oval}=p;
+  for(const d of [-1,1]) {
+    R(d*3,-9,1.5,8,'#bc8032');R(d*3,-7,1,6,'#ffe084');
+    R(d*3-3,-1,5,1,'#b47733');
+  }
+  oval(1,-14,12,9,'#445a64');
+  oval(-2,-14,10,8,'#ece3ca');
+  stroke(p,3,-15,14,-9,3,ink);
+  oval(5,-15,8,6,'#899eae');
+  oval(4,-17,7,4,'#b8c6cc');
+  oval(4,-21,8,3,'#223748');
+  const h=-22+Math.sin(t*.061)*.5;
+  oval(-6,h,8,7,ivory);
+  oval(-5,h-3,8,4,ink);
+  stroke(p,0,h-5,8,h-5,1,ivory);stroke(p,8,h-5,15,h-2,1,ivory);
+  stroke(p,1,h-4,11,h-2,.5,'#d6e5da');
+  for(let i=0;i<10;i++) R(-12-i,h-1+i*.28,1,4-i*.3,ink);
+  eye(p,-9,h,'#fa4927');
+}
+module.exports={draw:night};
+
+},
+"./animals/night-heron/behavior": function(module, require) {
+'use strict';
+const id='night';
+const note='夜鷺縮著脖子，站在石頭上。那雙紅眼睛一直盯著水面。';
+function pose({stage}) {
+  if(stage<6) return null;
+  return {id,x:179,y:113,w:17,h:30};
+}
+module.exports={id,note,pose};
+
+},
+"./animals/oriole/art": function(module, require) {
+'use strict';
+function draw({R,oval},a,time) {
+  const {x,y}=a,k='#ffda26',ink='#302838';
+  oval(x, y, 7, 4, k);
+  R(x - 10, y - 3, 5, 3, k);
+  R(x + 2, y - 7, 6, 6, k);
+  R(x + 7, y - 5, 3, 2, '#f49138');
+  R(x - 4, y - 2, 7, 3, ink);
+  R(x + 3, y - 5, 5, 2, ink);
+  if (a.moving) {
+    const flap = time%4 < 2 ? -1 : 1;
+    for (let n=0;n<5;n++) R(x-4-n,y-2+flap*n*2,7-n,3,ink);
+  }
+}
+function chick(p,x,y,left=false){
+  const {oval,R}=p,d=left?-1:1;
+  oval(x,y,6,4,'#a76b39');oval(x+3*d,y-3,4,4,'#ecc262');
+  R(x+d*4,y-5,1.6,1.6,'#34292e');R(x+(left?-10:6),y-2,4,2,'#f68e27');
+  oval(x-2*d,y-1,3,2,'#c58a46');
+}
+function inNest({R,oval},t,sway,month) {
+  for(const d of [-1,1]) {
+    const x=233+sway+4*d,y=48+Math.round(1.4*Math.sin(t*.31+d))-(month===6?3:0);
+    oval(x,y,3.5,4,'#deb449');R(x+d,y-1,1.5,1.5,'#302031');
+    R(x+2*d-1,y+1,3,1.5,'#ff8039');
+  }
+}
+function onGround({R,oval}) {
+  for(const x of [135,158]) {
+    oval(x,151,9,6,'#be8d4c');oval(x+4,146,5,5,'#dfbe69');
+    R(x+6,144,2,2,'#3e2e33');R(x+8,147,4,2,'#ef7733');
+  }
+}
+module.exports={draw,chick,inNest,onGround,handOffset:5};
+
+},
+"./animals/oriole/behavior": function(module, require) {
+'use strict';
+const {unit,ease,arc}=require('./animals/motion');
+const {ORIOLE}=require('./catalog');
+const {bird}=require('./animals/land');
+
+// A perched bird crosses between the trees. A feeding bird returns to its branch.
+function destination(a,sample) {
+  const x=a.x<160 ? 245+sample(a)*33 : 42+sample(a)*29;
+  return {x,y:45+sample(a)*14,from:a.x};
+}
+function flight(a) {
+  return 19*Math.sin(Math.PI*(a.x-a.goal.from)/(a.goal.x-a.goal.from));
+}
+function approachNest(t) {
+  const fly=ease(unit(t,0,1450));
+  return {x:339-152*fly,y:28+17*fly-11*arc(fly),left:true,moving:fly<1};
+}
+function fallFromNest(t,side) {
+  const drop=unit(t,2700+side*80,915);
+  return {x:201+side*7+(-38+side*22)*drop,y:64+85*drop*drop-19*arc(drop),left:side<0};
+}
+module.exports={
+  approachNest,fallFromNest,
+  ...bird,kind:'oriole',canopy:true,speed:5,pause:55,hitOffset:0,
+  homes:s=>s.m>=3 ? [[ORIOLE,64,57]] : [],
+  returning:s=>s.autumn.newOriole && [ORIOLE,228,52,90],
+  onSpawn(a) { if(a.stage>=3) a.y=120; },
+  canRoam:a=>a.y<65,destination,flight,
+  diet:{interest:[0,0,0,3,2],risk:[0,0,0,0,0]},
+  signs:['今天很少聽見牠的叫聲。','牠停了好久，沒有換枝。','黃鸝落在草地上，沒有再飛起來。'],
+  first:()=>'黑色的眼帶，亮黃的羽毛。原來童謠裡的黃鸝長這樣。',
+  // Canned food uses the top two bits, independent of illness hesitation.
+  accepts:{4:draw=>(draw>>>30)!==3}
+};
+
+},
+"./animals/pigeon/art": function(module, require) {
+'use strict';
+function draw({R,oval},a) {
+  const {x,y}=a;
+  R(x - 10, y - 7, 7, 3, '#344055');
+  oval(x, y - 6, 8, 5, '#9aa6bd');
+  oval(x + 5, y - 12, 4, 6, '#465469');
+  R(x + 2, y - 11, 7, 2, '#398b82');
+  R(x + 6, y - 15, 2, 2, '#ffbe62');
+  R(x + 9, y - 13, 4, 2, '#42384a');
+  R(x - 6 + a.foot, y - 6, 2, 7, '#465469');
+  R(x - 3 - a.foot, y - 6, 2, 7, '#465469');
+}
+module.exports={draw,fluff:'#929cb1'};
+
+},
+"./animals/pigeon/behavior": function(module, require) {
+'use strict';
+const {PIGEON}=require('./catalog');
+const {flockBird}=require('./animals/land');
+function homes(s,h) {
+  const group=[];
+  for(let j=0;j<(h[PIGEON]||0);j++) group.push([PIGEON,38+j%2*185,121+Math.floor(j/2)*18,j]);
+  return group;
+}
+module.exports={
+  ...flockBird,kind:'pigeon',speed:.8,homes,
+  visitor:{interval:18,limit:5,entryY:(n,offset)=>28+offset*4},
+  diet:{interest:[3,2,2,2,1],risk:[2,1,1,0,1]},
+  signs:['牠走得比平常慢。','牠縮著脖子，羽毛蓬了起來。','牠拍了兩下翅膀，還是沒能起飛。'],
+  first:()=>'鴿子點著頭，沿著步道找碎屑。'
+};
+
+},
+"./animals/registry": function(module, require) {
+'use strict';
+const {CAT,WHITE,BLACK,SPOTTED,SPARROW,ORIOLE,FISH,PIGEON,SQUIRREL}=require('./catalog');
+const {tilapia}=require('./school');
+const dog=require('./animals/dog/behavior');
+const greyFish=require('./animals/tilapia/behavior');
+
+// Saved ids are stable. Do not attach a rule or any drawing code to an animal.
+const residents={
+  [CAT]:require('./animals/cat/behavior'),
+  [WHITE]:dog,[BLACK]:dog,[SPOTTED]:dog,
+  [SPARROW]:require('./animals/sparrow/behavior'),
+  [ORIOLE]:require('./animals/oriole/behavior'),
+  [FISH]:require('./animals/koi/behavior'),
+  [PIGEON]:require('./animals/pigeon/behavior'),
+  [SQUIRREL]:require('./animals/squirrel/behavior')
+};
+function behavior(i,j=0) {
+  return i===FISH && tilapia(j) ? greyFish : residents[i];
+}
+const forAnimal=a=>behavior(a.i,a.j);
+
+// The order matters when several animals reach a serving on the same tick.
+function parkSlots(state) {
+  const h=state.done && state.finalResidents || state.h;
+  const [firstCat,...otherCats]=residents[CAT].homes(state);
+  const slots=[firstCat,...dog.homes(state),...otherCats];
+  for(const id of [ORIOLE,SPARROW,PIGEON,SQUIRREL]) slots.push(...residents[id].homes(state,h));
+  return slots;
+}
+function returningSlots(state) {
+  if(!state.autumn || state.autumn.empty) return [];
+  return [SPARROW,ORIOLE].map(id=>residents[id].returning(state)).filter(Boolean);
+}
+const arrivals=[[],[]];
+for(const [id,rule] of Object.entries(residents)) {
+  if(rule.visitor) arrivals[rule.aquatic?1:0].push(Number(id));
+}
+
+// Observation-only birds have no feeding or health slots. Order also sets
+// drawing and hit-test priority when two birds are close together.
+const waterbirds=Object.fromEntries([
+  require('./animals/grey-heron/behavior'),
+  require('./animals/kingfisher/behavior'),
+  require('./animals/little-grebe/behavior'),
+  require('./animals/moorhen/behavior'),
+  require('./animals/night-heron/behavior')
+].map(b=>[b.id,b]));
+module.exports={behavior,forAnimal,parkSlots,returningSlots,arrivals,waterbirds};
+
+},
+"./animals/sparrow/art": function(module, require) {
+'use strict';
+function draw({R,g},a) {
+  const x=0,y=0,b='#462c30',w='#fff6d9';
+  g.save();
+  g.scale(.5,.5);
+  // One sparrow unit maps to one physical canvas pixel.
+  function oval(cx, cy, rx, ry, color) {
+    for (let row = -ry; row <= ry; row++) {
+      const half = Math.round(rx * Math.sqrt(1 - (row / ry) ** 2));
+      R(cx - half, cy + row, 2 * half + 1, 1, color);
+    }
+  }
+  if (!a.flying) for (let z of [-3, 3]) {
+    R(x + z, y - 4, 1, 5, b);
+    R(x + z, y, 4, 1, b);
+  }
+  for (let j = 0; j < 10; j++) R(x - 15 + j, y - 12 + Math.floor(j / 3), 2, 3, b);
+  oval(x, y - 8, 9, 6, '#e4c294');
+  oval(x - 3, y - 10, 7, 4, '#805034');
+  R(x - 8, y - 11, 9, 1, w);
+  R(x - 6, y - 9, 6, 1, b);
+  if (a.flying) {
+    for (let j=0;j<15;j++) {
+      const row=Math.round(-9+j*a.wing);
+      R(-6-Math.floor(j*.6),row,11-Math.floor(j*.55),2,j>10?b:j===8?w:'#945b35');
+    }
+  }
+  let v = y - 15 + (a.eat ? 5 : 0);
+  oval(x + 6, v, 6, 6, w);
+  oval(x + 6, v - 3, 6, 4, '#924727');
+  R(x + 3, v, 3, 3, b);
+  R(x + 9, v - 1, 2, 2, b);
+  R(x + 11, v, 5, 2, b);
+  R(x + 8, v + 3, 3, 3, b);
+  g.restore();
+}
+module.exports={draw,fluff:'#bb956b',faceLeft:a=>a.j%2,handOffset:10};
+
+},
+"./animals/sparrow/behavior": function(module, require) {
+'use strict';
+const {unit,arc}=require('./animals/motion');
+const {SPARROW}=require('./catalog');
+const {flockBird}=require('./animals/land');
+function homes(s,h) {
+  const group=[];
+  for(let j=0;j<2+(h[SPARROW]||0)*2;j++) {
+    group.push([SPARROW,(j<9?125:31)+j%3*24,119+Math.floor(j%9/3)*18,j]);
+  }
+  return group;
+}
+function evade(a,t,again) {
+  const flight=again ? unit(t,2280,1170) : unit(t,2170,1460);
+  const hop=unit(t,820,240);
+  const bird={...a,x:149+9*hop+122*flight,
+    y:144-6*arc(hop)-94*arc(flight)-22*flight,
+    eat:t<560 || (t>1130 && t<1550),flying:flight>0 && flight<1,
+    wing:Math.cos(t/44),left:false};
+  if(again) {
+    bird.x=320-bird.x+10*flight;
+    bird.y+=28*arc(flight);
+    bird.left=true;
+  }
+  return bird;
+}
+module.exports={
+  evade,
+  ...flockBird,kind:'sparrow',speed:1.9,range:30,pause:8,hop:3,width:8,hitOffset:5,
+  pauseAt:(a,time)=>Math.floor(time+a.j*3)%5===0,
+  homes,returning:s=>s.autumn.returned && [SPARROW,92,129,80],
+  visitor:{interval:9,limit:9,entryY:(n,offset)=>28+offset*4},
+  diet:{interest:[3,1,1,2,1],risk:[2,1,1,0,1]},
+  signs:['牠跳兩步就停下來。','牠蓬著羽毛，落在同伴後面。','牠留在地上，沒有跟著飛走。'],
+  first:()=>'麻雀在草地上找種子。'
+};
+
+},
+"./animals/squirrel/art": function(module, require) {
+'use strict';
+function draw({R,oval},a) {
+  const {x,y}=a;
+  oval(x - 8, y - 11, 6, 10, '#803c29');
+  oval(x - 7, y - 15, 4, 5, '#b46635');
+  oval(x, y - 6, 6, 7, '#b4602a');
+  oval(x + 3, y - 5, 3, 5, '#ffe2ba');
+  R(x, y - 19, 3, 6, '#76361d');
+  oval(x + 5, y - 12, 6, 5, '#ab5123');
+  R(x + 6, y - 14, 2, 2, '#28242c');
+  R(x + 10, y - 12, 2, 2, '#32232a');
+}
+module.exports={draw};
+
+},
+"./animals/squirrel/behavior": function(module, require) {
+'use strict';
+const {SQUIRREL}=require('./catalog');
+const {ground}=require('./animals/land');
+module.exports={
+  ...ground,kind:'squirrel',speed:3.2,hop:4,escapeSpeed:10,
+  homes:(s,h)=>h[SQUIRREL] ? [[SQUIRREL,303,165]] : [],
+  visitor:{interval:24,limit:2,entryY:()=>94},
+  diet:{interest:[2,1,0,3,1],risk:[2,1,0,0,1]},
+  signs:['牠跑兩步就歇了下來。','牠蜷著身體，一直沒動。','牠抓不牢樹幹，滑回草地上。'],
+  first:()=>'松鼠抱著前腳，尾巴在背後晃。'
+};
+
+},
+"./animals/tilapia/art": function(module, require) {
+'use strict';
+// Deep-bodied grey tilapia, spiny dorsal fin, barred sides and a fan tail.
+function tilapia({g,R,oval},a,time) {
+  const flick=a.dead?0:Math.sin(time*.25+a.j);
+  g.save();
+  g.translate(Math.round(a.x),Math.round(a.y));
+  g.scale(a.left?-1:1,a.dead?-1:1);
+  const ink='#303e48', fin='#596972', pearl='#c4cfcb';
+  for(let n=0;n<7;n++){
+    const h=2+Math.floor(n*.55);
+    R(-8-n,-h+flick*n*.25,1,2*h,n%3?fin:ink);
+  }
+  for(let n=0;n<13;n++) R(n-8,-6-n%2,1,5,n%2?ink:fin);
+  oval(-1,0,10,5.5,ink);oval(0,0,9.5,5,'#869699');
+  oval(0,2,8.5,2.5,pearl);
+  for(let j=0;j<4;j++) R(-7+j*3,-4+j%2,1.5,5-j%2,fin);
+  R(-3,1,5,2,fin);R(-5,4,5,2,fin);R(3,-2,1,5,'#4f6066');
+  R(5,-3,3,3,'#f6d574');R(6,-3,2,2,ink);
+  R(8,0,3,1,ink);
+  if(a.dead) R(-6,0,13,3,'#e6e4da');
+  else if(a.gasp) {
+    const u=(time+a.j)%15;
+    R(9,-1,2,u<7?3:1,ink);
+    oval(10,-4-u*.6,1.5,1.5,'#e8f4ee');oval(10,-4-u*.6,1,1,'#799588');
+  }
+  g.restore();
+}
+module.exports={draw:tilapia};
+
+},
+"./animals/tilapia/behavior": function(module, require) {
+'use strict';
+const fish=require('./animals/fish');
+module.exports={
+  ...fish,kind:'tilapia',surfaceOffset:9,surfaceName:'灰色的吳郭魚'
+};
+
+},
 "./autumn": function(module, require) {
 'use strict';
 const {water}=require('./ecology');
@@ -593,23 +1535,15 @@ const species = [{
 }, {
   name: '小花',
 }, {
-  name: '麻雀',
-  interval: 9,
-  limit: 9
+  name: '麻雀'
 }, {
   name: '黃鸝',
 }, {
-  name: '錦鯉',
-  interval: 6,
-  limit: 17
+  name: '錦鯉'
 }, {
-  name: '鴿子',
-  interval: 18,
-  limit: 5
+  name: '鴿子'
 }, {
-  name: '松鼠',
-  interval: 24,
-  limit: 2
+  name: '松鼠'
 }];
 const months = ['一月', '二月', '三月', '四月', '五月', '六月','七月','八月','九月','十月','十一月','十二月'];
 const allowance = 150;
@@ -635,6 +1569,9 @@ module.exports = {
 "use strict";
 const {CAT,SPARROW}=require('./catalog');
 const {name}=require('./residents');
+const {unit,ease}=require('./animals/motion');
+const {stalk}=require('./animals/cat/behavior');
+const {evade}=require('./animals/sparrow/behavior');
 const duration=4400;
 function cast(state,world) {
   if (state.done || ![3,4].includes(state.m) || state.met['chase'+state.m]) return null;
@@ -643,27 +1580,10 @@ function cast(state,world) {
   return cat && bird ? {cat,bird,again:state.m===4} : null;
 }
 function frame(pair,t) {
-  const progress=(start,length)=>Math.min(1,Math.max(0,(t-start)/length));
-  const ease=u=>u*u*(3-2*u);
-  const arc=u=>4*u*(1-u);
-  const creep=ease(progress(350,1250));
-  const leap=progress(1920,680);
-  const flight=pair.again ? progress(2280,1170) : progress(2170,1460);
-  const height=arc(leap);
-  const crouch=ease(progress(100,720))-progress(1850,130)+arc(progress(2600,440));
-  const cat={...pair.cat,x:79+30*creep+55*leap,y:144-30*height,
-    moving:creep>0 && creep<1,phase:t/82,crouch,reach:height,
-    tail:Math.sin(t/125)*crouch,look:arc(progress(2800,1150))};
-  const bird={...pair.bird,x:149+9*progress(820,240)+122*flight,
-    y:144-6*arc(progress(820,240))-94*arc(flight)-22*flight,
-    eat:t<560 || (t>1130 && t<1550),flying:flight>0 && flight<1,
-    wing:Math.cos(t/44),left:false};
-  if(pair.again) {
-    cat.x=320-cat.x;cat.y+=12*leap-7*height;cat.left=true;
-    bird.x=320-bird.x+10*flight;bird.y+=28*arc(flight);bird.left=true;
-  }
+  const cat=stalk(pair.cat,t,pair.again);
+  const bird=evade(pair.bird,t,pair.again);
   const who=name(cat);
-  return {pair,cat,bird,dust:progress(2600,460),fade:ease(progress(3800,600)),
+  return {pair,cat,bird,dust:unit(t,2600,460),fade:ease(unit(t,3800,600)),
     line:t<1850?(pair.again?'這回，'+who+'繞到了麻雀背後。':who+'貼著草地，一步一步往前挪。'):t<2600?'草叢裡突然一陣窸窣。':pair.again?'又撲了個空。這次，爪子差一點就勾到了尾羽。':who+'撲了個空。'};
 }
 function draw(pen,paint,shot) {
@@ -689,12 +1609,14 @@ const scenery=require('./scene');
 const sprites=require('./sprites');
 const {scooter}=require('./summer-art');
 const {name}=require('./residents');
+const {chick}=require('./animals/oriole/art');
 const {ORIOLE}=require('./catalog');
 
-const unit=(t,start,duration)=>Math.max(0,Math.min(1,(t-start)/duration));
-const ease=x=>x*x*(3-2*x);
-const arc=x=>4*x*(1-x);
-function actor(p,a,x,y,z,t,props) {
+const {unit,ease,arc}=require('./animals/motion');
+const {chaseScooter,retrieve}=require('./animals/dog/behavior');
+const {pounceAtNest}=require('./animals/cat/behavior');
+const {approachNest,fallFromNest}=require('./animals/oriole/behavior');
+function actor(p,a,z,t,{x,y,...props}) {
   p.scaled(x,y,z,q=>sprites(q,Math.floor(t/85))({...a,x:0,y:0,phase:t/48,portrait:true,...props}));
 }
 function backdrop(p,road) {
@@ -733,33 +1655,25 @@ function road(p,cast,t) {
   g.save();g.translate(x,143);g.rotate(-tip*1.27);
   p.scaled(0,-224+tip*15,2,q=>scooter(q,0));g.restore();
   cast.dogs.forEach((a,j)=>{
-    const sprint=unit(t,730+j*230,2450);
-    const u=ease(unit(t,3150+j*75,740));
-    const dx=373-(222-j*40)*sprint+u*(14+j*6);
-    const y=[122,156,135][j]-Math.abs(Math.sin(t/89+j))*4*(1-u);
-    oval(dx,y,21,3,'#48495a');
-    actor(p,a,dx,y,1.16,t+j*150,{left:true,moving:u<1});
+    const pose=chaseScooter(t,j);
+    oval(pose.x,pose.y,21,3,'#48495a');
+    actor(p,a,1.16,t+j*150,pose);
   });
   if(brake) for(let j=0;j<7;j++) oval(x+24+j*6,140-(j%4)*5,brake*5,brake*3,'#ded1b494');
   R(0,0,320,180,'rgba(22,34,38,'+unit(t,4030,550)+')');
   return t<1500?'轉角傳來機車的聲音。':t<3150?'第一隻狗衝出去，另外的腳步聲也跟了上來。':'一聲急煞。接著，機車倒在了斑馬線旁。';
 }
-function chick(p,x,y,left=false){
-  const {oval,R}=p,d=left?-1:1;
-  oval(x,y,6,4,'#a76b39');oval(x+3*d,y-3,4,4,'#ecc262');
-  R(x+d*4,y-5,1.6,1.6,'#34292e');R(x+(left?-10:6),y-2,4,2,'#f68e27');
-  oval(x-2*d,y-1,3,2,'#c58a46');
-}
 function hunt(p,{cat,dog},t) {
   const {R,oval,g}=p;
-  const fly=ease(unit(t,0,1450)),leap=unit(t,1770,690),hit=unit(t,2220,480);
+  const hit=unit(t,2220,480);
+  const carrier=dog && t>=3900 ? retrieve(t) : null;
   const fall=unit(t,2480,950),shake=Math.sin(21*hit)*(1-hit)*3;
   const nx=202+28*fall,ny=66+79*fall*fall-5*arc(fall);
   if(!fall)for(let n=0;n<18;n++)for(const d of [-1,1])R(201+shake+d*(20-n*.3),49+n,2,2,'#815538');
   for(const d of [-1,1]){
-    const drop=unit(t,2700+d*80,915);
-    if(d===1 && dog && t>=5350) continue;
-    chick(p,201+d*7+(-38+d*22)*drop,64+85*drop*drop-19*arc(drop),d<0);
+    if(d===1 && carrier?.mouth) continue;
+    const {x,y,left}=fallFromNest(t,d);
+    chick(p,x,y,left);
   }
   g.save();g.translate(nx+shake,ny);g.rotate(fall*3.53);
   for(let k=0;k<12;k++){
@@ -767,11 +1681,8 @@ function hunt(p,{cat,dog},t) {
     R(-14+k+(k%3)*3,k,6,1,'#eabd69');
   }
   g.restore();
-  if(t<2220) actor(p,{i:ORIOLE,j:0},339-152*fly,28+17*fly-11*arc(fly),1.55,t,{left:true,moving:fly<1});
-  if(t<2490){
-    const x=81+37*ease(unit(t,320,1250))+81*leap;
-    actor(p,cat,x,82-21*leap-28*arc(leap),1.36,t,{crouch:1-leap,reach:arc(leap)});
-  }
+  if(t<2220) actor(p,{i:ORIOLE,j:0},1.55,t,approachNest(t));
+  if(t<2490) actor(p,cat,1.36,t,pounceAtNest(t));
   if(t>=2220) {
     const drift=unit(t,2220,1880);
     for(let j=0;j<4;j++){
@@ -781,13 +1692,9 @@ function hunt(p,{cat,dog},t) {
     }
     R(0,0,320,180,'rgba(33,50,40,'+(.72*arc(unit(t,2220,540)))+')');
   }
-  if(dog && t>=3900) {
-    const enter=ease(unit(t,3900,1320)),exit=ease(unit(t,5650,1810));
-    const turn=unit(t,5400,350);
-    const x=360-161*enter-24*turn+184*exit, y=155-3*Math.abs(Math.sin(t/100))*(1-arc(enter)*.3);
-    const left=t<5580;
-    actor(p,dog,x,y,1.45,t,{left,moving:enter<1||exit>0,eat:t>4960&&t<5680});
-    if(t>=5350) chick(p,x+(left?-15:15),y-(t<5680?4:12),true);
+  if(carrier) {
+    actor(p,dog,1.45,t,carrier.pose);
+    if(carrier.mouth) chick(p,carrier.mouth.x,carrier.mouth.y,true);
   }
   if(t<2100) return '親鳥銜著蟲飛回來了。';
   if(t<3150) return '這一次，'+name(cat)+'沒有撲空。';
@@ -835,21 +1742,21 @@ module.exports={cats,dogs};
 },
 "./contact": function(module, require) {
 "use strict";
-const {CAT,WHITE,FISH,SPARROW,PIGEON,ORIOLE,SQUIRREL,dogs,species} = require('./catalog');
+const {forAnimal}=require('./animals/registry');
 const {stride} = require('./roam');
-const domestic = a => a.i===CAT || dogs.includes(a.i);
-const bird = a => [SPARROW,PIGEON,ORIOLE].includes(a.i);
-// An immobilized bird can still be inspected, but cannot start or resume flight.
-const canInteract = a => !a.dead && !(domestic(a) && a.stage>=2) && !(bird(a) && a.stage>=3);
-const key = a => a.i + '/' + a.j;
-const {name,replacement}=require('./residents');
+const {name,replacement,key,pet:domestic}=require('./residents');
+// Observation targets (birds and plants on the shore) do not have resident ids.
+function canInteract(a) {
+  const rule=forAnimal(a);
+  return !!rule && !a.dead && (a.stage ?? 0)<rule.immobileAt;
+}
 function level(s,a) {
   if (!domestic(a)) return 0;
   const points = a.temp ? a.points : s.bonds?.[key(a)];
   if (a.temp) return points ?? 0;
   if (points !== undefined) return points;
   if(replacement(a)) return 0;
-  return a.i === WHITE || (!a.j && s.met['fed'+a.i]) ? 1 : 0;
+  return (forAnimal(a).friendly?.(a) || (!a.j && s.met['fed'+a.i])) ? 1 : 0;
 }
 function gain(s,a) {
   const next = Math.min(3,level(s,a)+1);
@@ -872,7 +1779,7 @@ function acceptsTouch(s,a,action) {
 }
 // Preview and release share the same bounds. Preserve the original grab offset.
 function carryX(a,dx) {
-  const margin=a.i===CAT || dogs.includes(a.i) ? 23 : 17;
+  const margin=domestic(a) ? forAnimal(a).edge : 17;
   return Math.max(margin,Math.min(320-margin,a.x+dx));
 }
 function interact(s,w,a,action,carryDx=0) {
@@ -893,15 +1800,7 @@ function interact(s,w,a,action,carryDx=0) {
     a.goal=null;
     a.eat=false;
     a.hold=a.love=0;
-    if (a.i===FISH) {
-      a.scared=w.time+13;
-      a.escapeX=a.x<160 ? a.x+82 : a.x-82;
-      a.vx=a.vy=0;
-      return '水面一晃，'+who+'一甩尾就游遠了。';
-    }
-    a.scared=w.time+48;
-    a.escapeX=a.x<160 ? -28 : 348;
-    return '你的手才剛伸出去，'+who+'就嚇得'+(bird(a)?'飛':'跑')+'走了。';
+    return forAnimal(a).startle(a,w.time,who);
   }
   if (!hug) gain(s,a);
   a.love=a.hold=w.time+20;
@@ -913,9 +1812,7 @@ function interact(s,w,a,action,carryDx=0) {
     a.placedUntil=w.time+10;
     return '你抱起'+who+'，又輕輕把牠放下。';
   }
-  if (a.i===CAT) return who+'瞇起眼睛，用臉頰蹭了蹭你的手。';
-  if (dogs.includes(a.i)) return '你摸了摸'+who+'的頭。手才停下來，牠又往上頂了一下。';
-  return who+'在你的指尖下放鬆了。';
+  return forAnimal(a).petted(who);
 }
 function retreat(a,time) {
   if (!a.scared) return false;
@@ -923,23 +1820,7 @@ function retreat(a,time) {
     a.scared=0;
     return false;
   }
-  if (a.i===FISH) {
-    if (time>=a.scared) {
-      a.scared=0;
-      return false;
-    }
-    stride(a,Math.max(-9,Math.min(9,a.escapeX-a.x)),0);
-    return true;
-  }
-  const returning=time>=a.scared;
-  const x=returning?a.hx:a.escapeX;
-  const y=returning?a.hy:bird(a)?-22:a.y;
-  const d=Math.hypot(x-a.x,y-a.y);
-  const speed=returning?5:bird(a)?11:a.i===SQUIRREL?10:8;
-  const step=Math.min(1,speed/(d||1));
-  stride(a,(x-a.x)*step,(y-a.y)*step);
-  if (returning && d<=speed) a.scared=0;
-  return true;
+  return forAnimal(a).retreat(a,time,stride);
 }
 module.exports={domestic,canInteract,carryX,acceptsTouch,level,meal,hint,interact,retreat,name};
 
@@ -1143,23 +2024,15 @@ module.exports = dialogs;
 "use strict";
 const journal=require('./journal');
 const {oxygenVictims,absent}=require('./losses');
-const {CAT,dogs,SPARROW,ORIOLE,FISH,PIGEON,SQUIRREL}=require('./catalog');
+const {FISH}=require('./catalog');
+const {behavior,forAnimal}=require('./animals/registry');
 
 // Story parameters, not measured probabilities, doses or diagnoses.
 // Columns: toast, kibble, fish pellets, fruit, canned food.
 // Interest: 0 ignore, 1 sample occasionally, 2 eat, 3 actively seek.
 // Risk: 0 low, 1 cumulative, 2 unsuitable. Both add one point when fresh.
-const profiles = {
-  [CAT]:      [[1,3,1,0,3],[1,0,1,0,0]],
-  dog:        [[2,3,2,2,3],[1,0,1,1,0]],
-  [SPARROW]:  [[3,1,1,2,1],[2,1,1,0,1]],
-  [ORIOLE]:   [[0,0,0,3,2],[0,0,0,0,0]],
-  [FISH]:     [[3,2,3,2,2],[2,2,0,1,2]],
-  [PIGEON]:   [[3,2,2,2,1],[2,1,1,0,1]],
-  [SQUIRREL]: [[2,1,0,3,1],[2,1,0,0,1]]
-};
-const profile=id=>profiles[dogs.includes(id)?'dog':id];
-const interest=(id,f)=>profile(id)[0][f.i];
+const interest=(id,f,j=0)=>behavior(id,j).diet.interest[f.i];
+const isAcute=(a,f)=>!!forAnimal(a).acute?.(f);
 const key=a=>a.i+'/'+a.j;
 // Mix the run, serving and animal once per decision, without advancing an RNG.
 // A saved portion keeps its answer across ticks, scene changes and reloads.
@@ -1171,24 +2044,24 @@ function mealRoll(seed,a,f) {
   return (x ^ (x>>>16))>>>0;
 }
 function willing(a,f,seed) {
-  const rating=interest(a.i,f);
+  const rule=forAnimal(a);
+  const rating=rule.diet.interest[f.i];
   if (!rating || a.dead || a.stage>=3) return false;
   // Dogs and fish keep their appetite until they can no longer eat.
   // Movement and dietary harm still use their actual condition.
-  const hesitation=dogs.includes(a.i) || a.i===FISH ? 0 : (a.stage||0);
-  const cannedForOriole=a.i===ORIOLE && f.i===4;
-  if (rating===1 || cannedForOriole || hesitation===2) {
+  const hesitation=rule.keepAppetite ? 0 : (a.stage||0);
+  const accepts=rule.accepts?.[f.i];
+  if (rating===1 || accepts || hesitation===2) {
     const draw=mealRoll(seed,a,f);
     if (rating===1 && draw%3!==0) return false;
-    // Use the top two bits for 75%, independently of the illness bit below.
-    if (cannedForOriole && (draw>>>30)===3) return false;
+    if (accepts && !accepts(draw)) return false;
     if (hesitation===2 && draw%2) return false;
   }
   const delay=1+(a.i*5+a.j*7+f.x+f.y)%13;
   return a.temp || f.age>=delay+(3-rating)*4+(f.spoiled?3:0)+hesitation*4;
 }
 function priority(a,f) {
-  return Math.hypot(a.x-f.x,a.y-f.y)-interest(a.i,f)*24+(f.spoiled?9:0);
+  return Math.hypot(a.x-f.x,a.y-f.y)-interest(a.i,f,a.j)*24+(f.spoiled?9:0);
 }
 // Only actual deposits count. Bites and leftover portions affect severity,
 // not the number of feedings that trigger eutrophication.
@@ -1222,9 +2095,9 @@ function water(s) {
 function refresh(s,a) {
   a.stage=s.harmfulMeals?.[key(a)] || 0;
   a.dead=absent(s,a.i,a.j);
-  a.frail=!!s.autumn?.crisis && (a.i===CAT || dogs.includes(a.i));
+  a.frail=!!s.autumn?.crisis && !!forAnimal(a).pet;
   if (s.acute?.[key(a)]) a.stage=3;
-  if (a.i===FISH) {
+  if (forAnimal(a).aquatic) {
     a.gasp=water(s)>=2;
     if (!a.temp && oxygenVictims(s).includes(a.j)) a.dead=true;
     if (a.dead) a.y=122;
@@ -1233,15 +2106,15 @@ function refresh(s,a) {
 function eat(s,a,f) {
   const who=key(a);
   if (a.dead || s.acute?.[who] || absent(s,a.i,a.j) || s.harmfulMeals?.[who]>=3) return;
-  if (a.i===FISH) {
+  if (forAnimal(a).aquatic) {
     s.pollution=Math.min(36,(s.pollution ?? (s.murky?10:0))+1);
     s.murky=water(s)>0;
   }
   const seen=f.tasted ??= [];
   if (seen.includes(who) || seen.includes('visitor/'+who)) return;
   seen.push(who);
-  const acute=dogs.includes(a.i) && f.i===3;
-  const risk=acute?'acute':f.spoiled?'spoiled':profile(a.i)[1][f.i]?'diet':null;
+  const acute=isAcute(a,f);
+  const risk=acute?'acute':f.spoiled?'spoiled':forAnimal(a).diet.risk[f.i]?'diet':null;
   // Only new spoiled servings carry the extra point. Never rescore old saves.
   const harm=f.spoiled?2:1;
   journal.foodEvent(s,'eat',f,{who,risk,...(f.spoiled?{harm}:{})});
@@ -1275,33 +2148,24 @@ function settleMonth(s) {
   }
   s.lowOxygen=water(s)===3;
 }
-const signs={
-  [CAT]:['牠沒再追著樹影跑了。','牠乾嘔了幾下，縮在原地。','牠側躺著，連抬頭都很費力。'],
-  dog:['牠慢慢走過來，尾巴垂得很低。','牠吐了，舔了舔嘴角，又低頭嗅了嗅。','牠想站起來，後腳卻撐不住。'],
-  [SPARROW]:['牠跳兩步就停下來。','牠蓬著羽毛，落在同伴後面。','牠留在地上，沒有跟著飛走。'],
-  [PIGEON]:['牠走得比平常慢。','牠縮著脖子，羽毛蓬了起來。','牠拍了兩下翅膀，還是沒能起飛。'],
-  [ORIOLE]:['今天很少聽見牠的叫聲。','牠停了好久，沒有換枝。','黃鸝落在草地上，沒有再飛起來。'],
-  [SQUIRREL]:['牠跑兩步就歇了下來。','牠蜷著身體，一直沒動。','牠抓不牢樹幹，滑回草地上。'],
-  [FISH]:['牠沒跟上搶食的魚群。','牠游得歪歪斜斜。','牠在水面側著身，幾乎游不動。']
-};
 function observe(a) {
   if (a.dead) return '那尾'+school.fishName(a.j)+'已經死了。水紋推著牠，尾鰭一動也不動。';
-  if (a.gasp) return (school.tilapia(a.j)?'灰色的吳郭魚':'錦鯉')+'浮在水面，嘴巴一張一合，像是喘不過氣。';
+  if (a.gasp) return forAnimal(a).surfaceName+'浮在水面，嘴巴一張一合，像是喘不過氣。';
   if (a.frail && a.stage<2) return '牠走幾步就趴了下來，喘了一陣才抬起頭。';
-  if (a.stage) return signs[dogs.includes(a.i)?'dog':a.i][a.stage-1];
+  if (a.stage) return forAnimal(a).signs[a.stage-1];
   return '';
 }
-module.exports={absent,interest,willing,priority,water,eutrophic,feedPond,refresh,eat,settleMonth,observe};
+module.exports={absent,interest,isAcute,willing,priority,water,eutrophic,feedPond,refresh,eat,settleMonth,observe};
 
 },
 "./feeding": function(module, require) {
 "use strict";
-const {CAT,dogs,SPARROW} = require('./catalog');
-const large = a => a.i === CAT || dogs.includes(a.i);
+const {forAnimal}=require('./animals/registry');
 const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
 
 function footprint(a) {
-  return {x:a.x,y:a.y,w:large(a)?18:a.i===SPARROW?8:11,h:large(a)?13:7};
+  const {width,height}=forAnimal(a);
+  return {x:a.x,y:a.y,w:width,h:height};
 }
 function overlaps(a,b) {
   return Math.abs(a.x-b.x)<a.w+b.w && Math.abs(a.y-b.y)<a.h+b.h;
@@ -1348,22 +2212,9 @@ const residents=require('./residents');
 const summer=require('./summer');
 const uncle = require('./uncle');
 
-const {
-  species,
-  dogs,
-  CAT,
-  WHITE,
-  BLACK,
-  SPOTTED,
-  SPARROW,
-  ORIOLE,
-  FISH,
-  PIGEON,
-  SQUIRREL
-} = require('./catalog');
-const {
-  bite
-} = require('./state');
+const {FISH}=require('./catalog');
+const {bite}=require('./state');
+const {behavior,forAnimal,parkSlots,returningSlots,arrivals}=require('./animals/registry');
 const {fishPosition,swim,openWater}=require('./pond');
 const {roam,stride} = require('./roam');
 const {meal,retreat,acceptsTouch} = require('./contact');
@@ -1378,35 +2229,21 @@ function animal(i, x, y, j = 0, temp = false) {
     hx: x,
     hy: y,
     j,
-    p: Number(i === FISH),
+    p: behavior(i,j).aquatic ? 1 : 0,
     temp
   };
 }
 function spawn(state) {
-  const h=state.done && state.finalResidents || state.h;
-  const animals = [animal(CAT, 79, 144), animal(WHITE, 209, 141)];
-  if (state.dogs >= 2) animals.push(animal(BLACK, 276, 133));
-  if (state.dogs >= 3) animals.push(animal(SPOTTED, 158, 164));
-  const cats=residents.catCount(state);
-  if (cats>=2) animals.push(animal(CAT, 29, 160, 1));
-  if (cats>=3) animals.push(animal(CAT, 251, 166, 2));
-  if (state.m >= 3) animals.push(animal(ORIOLE, 64, 57));
-  for (let j = 0; j < 2 + (h[SPARROW] || 0) * 2; j++) animals.push(animal(SPARROW, (j<9?125:31) + j % 3 * 24, 119 + Math.floor(j % 9 / 3) * 18, j));
-  for (let j = 0; j < (h[PIGEON] || 0); j++) animals.push(animal(PIGEON, 38 + j % 2 * 185, 121+Math.floor(j/2)*18, j));
-  if (h[SQUIRREL]) animals.push(animal(SQUIRREL, 303, 165));
+  const animals=parkSlots(state).map(slot=>animal(...slot));
   const channel=openWater(state);
   for (const j of school.residents(state)) animals.push(animal(FISH, ...fishPosition(j,state.m,channel), j));
   for(const a of animals) if(residents.pet(a)) a.j=residents.current(state,a.i,a.j).j;
-  if(state.autumn && !state.autumn.empty) {
-    if(state.autumn.returned) animals.push(animal(SPARROW,92,129,80));
-    if(state.autumn.newOriole) animals.push(animal(ORIOLE,228,52,90));
-  }
+  for(const slot of returningSlots(state)) animals.push(animal(...slot));
   const present=state.autumn?.empty?[]:animals.filter(a=>
     (!state.autumn?.crisis || residents.pet(a)) && !eco.absent(state,a.i,a.j) && !summer.placed(state,a));
   for(const a of present) {
     eco.refresh(state,a);
-    // Reload a fallen oriole on the ground, not back on its branch.
-    if(a.i===ORIOLE && a.stage>=3) a.y=120;
+    forAnimal(a).onSpawn?.(a);
   }
   return {
     animals:present,
@@ -1431,8 +2268,8 @@ function attract(state, world) {
     if (food.age > lifetime || (!food.p && world.time < world.flee)) continue;
     // All piles on one page share a cooldown, even when placed together.
     if (world.time < world.nextArrival[food.p]) continue;
-    for (const id of food.p ? [FISH] : [SPARROW, PIGEON, SQUIRREL]) {
-      const rule = species[id];
+    for (const id of arrivals[food.p]) {
+      const rule=behavior(id).visitor;
       const rating=eco.interest(id,food);
       if (!rating || (rating===1 && food.age<55) || food.age < rule.interval || world.time < world.due[id]) continue;
       const limit=rule.limit+(state.h[id]||0)*2;
@@ -1445,7 +2282,7 @@ function attract(state, world) {
       if (!eco.willing(visitor,food,state.seed)) continue;
       const offset = (world.time * 13 + n * 7 + id) % 17;
       const x = (n + id) % 2 ? 306 : 14;
-      const y = id === FISH ? 124 + (n * 17) % 41 : id === SQUIRREL ? 94 : 28 + offset * 4;
+      const y = rule.entryY(n,offset);
       world.animals.push(animal(id, x, y, n, true));
       world.nextArrival[food.p] = world.time + (food.p ? 5 : 7) + offset % 4;
       world.due[id] = world.time + rule.interval + offset % 6;
@@ -1457,9 +2294,6 @@ function accepts(a, f, seed) {
   if (f.p !== a.p || f.n <= 1 || f.age > lifetime) return false;
   // Residents notice a new meal at different times. Visitors already noticed it.
   return eco.willing(a,f,seed);
-}
-function distance(a, b) {
-  return Math.hypot(a.x - b.x, a.y - b.y);
 }
 function tick(state, world, focused=null, action=null) {
   world.time++;
@@ -1484,6 +2318,14 @@ function tick(state, world, focused=null, action=null) {
   const ground=lifted ? {...world,animals:animals.filter(a=>a!==focused)} : world;
   const bystanders = ground.animals.filter(a => !a.p && (a===focused || !state.drops.some(f => accepts(a,f,state.seed)))).map(footprint);
   const used = [];
+  // Services live for one tick only. All animals see the same food reservations.
+  const frame={
+    state,world,time,stride,swim,uncleFeed:uncle.feed,
+    roam:a=>roam(a,ground),
+    landing:(a,food)=>landing(a,food,used,bystanders),
+    foodFor:a=>state.drops.filter(f=>accepts(a,f,state.seed))
+      .sort((u,v)=>eco.priority(a,u)-eco.priority(a,v))[0]
+  };
   // One bite per serving per feeding tick. This guard is not save data.
   const served = time % 10 === 0 ? new Set() : null;
   for (const a of animals) {
@@ -1491,69 +2333,10 @@ function tick(state, world, focused=null, action=null) {
     a.eat = false;
     eco.refresh(state,a);
     if(a.scared && retreat(a,time)) continue;
-    if(a.dead) {
-      a.y=122+4*(a.j%3)+Math.sin(time*.11+a.j);
-      a.x=a.hx+3*Math.sin(time*.035+a.j);
-      continue;
-    }
-    if(a.temp && a.gasp) {
-      swim(a,animals,time,null);
-      continue;
-    }
-    if(a.stage>=3 || (!a.temp && a.gasp)) {
-      a.moving=false;
-      a.goal=null;
-      if (a.p) {
-        const phase=time*(.04+.008*(a.j%4))+a.j*2.4;
-        a.y+=(128+4*Math.sin(phase)+3*(a.j%3)+(school.tilapia(a.j)?9:0)-a.y)*.12;
-        a.x+=(a.hx+10*Math.cos(phase)-a.x)*.04;
-      } else if (a.y<120) a.y=Math.min(120,a.y+3);
-      continue;
-    }
-    if (a.placedUntil>time) continue;
-    const bird = a.i === SPARROW || a.i === PIGEON;
-    const fleeing = bird && time < world.flee;
-    const food = fleeing ? null : state.drops.filter(f => accepts(a,f,state.seed)).sort((u, v) => eco.priority(a,u)-eco.priority(a,v))[0];
-    if (a.i === FISH) {
-      if (!food && !a.temp && state.p && world.uncle.left) {
-        swim(a,animals,time,world.uncle);
-        uncle.feed(a,world.uncle,time);
-        continue;
-      }
-      swim(a, animals, time, food,world.channel);
-      if (!food || distance(a, food) >= 32) continue;
-    } else {
-      if (!food && !fleeing && !a.temp && a.y >= 115 && a.i !== ORIOLE) {
-        roam(a,ground);
-        continue;
-      }
-      if (!food && a.i === ORIOLE && a.y < 65) {
-        roam(a,ground);
-        continue;
-      }
-      a.goal = null;
-      a.wait = 0;
-      let target = {x:a.hx,y:a.hy};
-      if (food) target = landing(a,food,used,bystanders);
-      else a.seat = null;
-      if (fleeing) target = {
-        x: a.j % 2 ? 300 : 16,
-        y: -18
-      };
-      const remaining = distance(a, target);
-      const large = a.i === CAT || dogs.includes(a.i);
-      const pace=food ? [.5,.68,.9,1.12][eco.interest(a.i,food)] : 1;
-      const speed = (bird ? 9 : large ? 3 : 5)*pace/(1+a.stage*.35);
-      const step = Math.min(1, speed / (remaining || 1));
-      stride(a,(target.x-a.x)*step,(target.y-a.y)*step);
-      if (remaining >= 10) continue;
-      if (!food) {
-        a.gone = a.temp;
-        continue;
-      }
-      if (!target.near || remaining > 4) continue;
-      a.left = food.x < a.x;
-    }
+    const rule=forAnimal(a);
+    if(!rule.ready(a,frame)) continue;
+    const food=rule.act(a,frame);
+    if(!food) continue;
     a.moving = false;
     a.eat = true;
     if (served && !served.has(food)) {
@@ -2280,14 +3063,14 @@ module.exports=draw;
 },
 "./main": function(module, require) {
 'use strict';
-const {dogs,months}=require('./catalog');
+const {months}=require('./catalog');
 const {spawn,tick}=require('./flock');
 const gestures=require('./gestures');
 const contact=require('./contact');
 const story=require('./story');
 const summer=require('./summer');
 const uncle=require('./uncle');
-const {eutrophic}=require('./ecology');
+const {eutrophic,isAcute}=require('./ecology');
 const storage=require('./storage');
 const renderer=require('./renderer');
 const dialogs=require('./dialogs');
@@ -2346,7 +3129,7 @@ function mount(doc, host) {
     const before=state.pondFeedings;
     const events = tick(state, world, press?.a, press?.action);
     const uncleFed=state.pondFeedings!==before;
-    const urgent=events.find(e=>e.food.i===3 && dogs.includes(e.animal.i));
+    const urgent=events.find(e=>isAcute(e.animal,e.food));
     if (urgent || (uncleFed && eutrophic(state))) {
       update(urgent ? story.feeding(urgent) : uncle.reaction(state));
       world.quiet=world.time+45;
@@ -2584,80 +3367,7 @@ function swim(a, school, time, food,channel) {
   } else a.leaving = 0;
 }
 
-function koi({R,oval,g}, a, time) {
-  const j = a.j;
-  const colors = ['#ed522d','#e28d23','#ce4225','#ff762b'];
-  const red = a.dead ? '#ba8772' : colors[j % 4];
-  const cream = a.dead ? '#e2dfc6' : j % 4 === 1 ? '#ffe685' : '#fff6de';
-  const wave = a.dead ? 0 : (a.gasp ? .25 : 1)*Math.sin(time * (.28 + j % 3 * .06) + j * 2.4);
-  const reach = [10,8,11,9][j % 4];
-  g.save();
-  g.translate(Math.round(a.x*2)/2, Math.round(a.y*2)/2);
-  if (a.dead) g.scale(1,-1);
-  if (a.left ?? (j % 2 === 1)) g.scale(-1,1);
-  oval(-1,6,reach-1,1,'#29778580');
-  for (let n=0; n<7; n++) {
-    const x=-reach+2-n, y=wave*n*.4;
-    const h=1+Math.floor(n*.7);
-    const split=Math.max(0,n-3);
-    for(const sign of [-1,1]) R(x,y+(sign<0?-h:split),1,h-split+1,n>=5?cream:red);
-  }
-  oval(-2,-3,4,2,red);
-  oval(0,0,reach,4,'#c66b43');
-  oval(.5,-.5,reach-1,4,cream);
-  oval(-reach*.51,-.5,2+j%2,3,red);
-  oval(3,-2,3,2,red);
-  if(j%3===2)oval(-1,1,2,2,'#473945');
-  R(-3,-3.5,4,.5,'#fff');
-  R(1,2,3,2,'#f29646');
-  R(0,4,2,.5,cream);
-  R(reach-3,-2,1.5,2,'#332533');
-  R(reach-3,-2,.5,.5,'#fff');
-  R(reach-1,.5,2,.5,'#b04932');
-  if (a.dead) {
-    R(reach-4,-2,4,1,'#3f3333');
-    R(-6,0,10,2,'#eee9d9');
-  } else if (a.gasp || a.stage>=2) {
-    const h=(time+3*j)%12;
-    oval(reach,-1,1,h<6?1.5:.5,'#773f38');
-    oval(reach+1,-3-h*.55,1.5,1.5,'#effde8');
-    oval(reach+1,-3-h*.55,1,1,'#739986');
-    R(-6,4,11,.5,'#e6e8bc');
-  } else if (a.eat) {
-    R(6,-6-time%4,1,1,'#fff');
-    R(10,-5,2,.5,'#eeffff');
-    R(-5,7,12,.5,'#96e6db');
-  }
-  g.restore();
-}
-
-// Deep-bodied grey tilapia, spiny dorsal fin, barred sides and a fan tail.
-function tilapia({g,R,oval},a,time) {
-  const flick=a.dead?0:Math.sin(time*.25+a.j);
-  g.save();
-  g.translate(Math.round(a.x),Math.round(a.y));
-  g.scale(a.left?-1:1,a.dead?-1:1);
-  const ink='#303e48', fin='#596972', pearl='#c4cfcb';
-  for(let n=0;n<7;n++){
-    const h=2+Math.floor(n*.55);
-    R(-8-n,-h+flick*n*.25,1,2*h,n%3?fin:ink);
-  }
-  for(let n=0;n<13;n++) R(n-8,-6-n%2,1,5,n%2?ink:fin);
-  oval(-1,0,10,5.5,ink);oval(0,0,9.5,5,'#869699');
-  oval(0,2,8.5,2.5,pearl);
-  for(let j=0;j<4;j++) R(-7+j*3,-4+j%2,1.5,5-j%2,fin);
-  R(-3,1,5,2,fin);R(-5,4,5,2,fin);R(3,-2,1,5,'#4f6066');
-  R(5,-3,3,3,'#f6d574');R(6,-3,2,2,ink);
-  R(8,0,3,1,ink);
-  if(a.dead) R(-6,0,13,3,'#e6e4da');
-  else if(a.gasp) {
-    const u=(time+a.j)%15;
-    R(9,-1,2,u<7?3:1,ink);
-    oval(10,-4-u*.6,1.5,1.5,'#e8f4ee');oval(10,-4-u*.6,1,1,'#799588');
-  }
-  g.restore();
-}
-module.exports={fishPosition,swim,koi,tilapia,openWater};
+module.exports={fishPosition,swim,openWater};
 
 },
 "./renderer": function(module, require) {
@@ -2770,7 +3480,7 @@ function renderer(canvas) {
           pen.R(x+side*13-3,y+3,7,4,'#347f79');
         }
       } else {
-        const tip=a.x+offset, top=a.y-(a.i===4?10:a.i===5?5:20);
+        const tip=a.x+offset, top=a.y-sprites.handOffset(a);
         pen.R(tip-2,top-8,4,10,skin);
         pen.oval(tip+4,top-9,6,5,skin);
         pen.R(tip+1,top-17,8,5,'#347f79');
@@ -2802,13 +3512,11 @@ const {absent}=require('./losses');
 const key=a=>a.i+'/'+a.j;
 const catNames=['阿柑','小雨','麻糬','冬瓜','小芋','芝麻','南瓜','小灰','小虎','柚子','豆花','米糕','阿福','布丁','糖糖'];
 const dogNames=['阿黃','小墨','點點','阿財','小熊','牛奶','旺來','阿布','球球','阿土','小松','花生'];
-const pet=a=>a.i===CAT || dogs.includes(a.i);
+const {forAnimal}=require('./animals/registry');
+const pet=a=>!!forAnimal(a)?.pet;
 const replacement=a=>pet(a) && a.j>=3;
 const meetingKey=a=>pet(a) && a.j ? 'met'+key(a) : a.i;
-function catCount(s) {
-  const history=s.done && s.finalResidents || s.h;
-  return Math.min(3,1+(history[CAT]||0));
-}
+const {count:catCount}=require('./animals/cat/behavior');
 function name(a) {
   if(replacement(a)) return (a.i===CAT?catNames:dogNames)[a.j-3];
   return a.i===CAT && a.j?'新來的貓 '+a.j+' 號':species[a.i].name;
@@ -2871,26 +3579,21 @@ module.exports={current,name,key,pet,placed,active,pack,replenish,replacement,me
 "./roam": function(module, require) {
 "use strict";
 
-const {CAT, dogs, ORIOLE, SPARROW, PIGEON, SQUIRREL} = require('./catalog');
+const {forAnimal}=require('./animals/registry');
 
 // Keep each animal's timing independent of the order in which it eats.
 function sample(a) {
   a.seed = ((a.seed ?? (37 + a.i * 113 + a.j * 241)) * 48271) % 2147483647;
   return a.seed / 2147483647;
 }
-const large = a => a.i === CAT || dogs.includes(a.i);
 const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
 
-function destination(a) {
-  if (a.i === ORIOLE) {
-    const x = a.x < 160 ? 245 + sample(a)*33 : 42 + sample(a)*29;
-    return {x, y:45 + sample(a)*14, from:a.x};
-  }
-  const range = a.i === SPARROW ? 30 : a.i === CAT ? 48 : 85;
-  const edge = large(a) ? 23 : 15;
+function destination(a,rule) {
+  if(rule.destination) return rule.destination(a,sample);
+  const {range,edge}=rule;
   const sign = sample(a) < .5 ? -1 : 1;
   const x = clamp(a.x + sign * range * (.35 + .65 * sample(a)),edge,320-edge);
-  return {x, y: (large(a) ? 137 : 119) + sample(a)*(large(a) ? 28 : 46)};
+  return {x, y: rule.top + sample(a)*(165-rule.top)};
 }
 
 function stride(a, dx, dy) {
@@ -2907,38 +3610,37 @@ function roam(a, world) {
   a.wait ??= 2 + (a.i*7 + a.j*13) % 23;
   if ((a.frail && world.time%4) || (a.stage && world.time%(1+a.stage))) return;
   if (a.hold > world.time || a.wait-- > 0) return;
-  const goal = a.goal ??= destination(a);
+  const rule=forAnimal(a);
+  const goal = a.goal ??= destination(a,rule);
   const dx = goal.x-a.x, dy = goal.y-a.y;
   const distance = Math.hypot(dx,dy);
-  const speed = a.i === ORIOLE ? 5 : a.i === SQUIRREL ? 3.2 :
-    a.i === SPARROW ? 1.9 : a.i === CAT ? .85 : a.i === PIGEON ? .8 : 1.45;
+  const {speed,pause}=rule;
   const step = Math.min(1,speed/(distance || 1));
   const x = a.x + step*dx, y = a.y + step*dy;
   // Let animals already close together separate after a meal.
-  const blocked = a.i !== ORIOLE && world.animals.some(b => {
-    if (a === b || b.p || b.i === ORIOLE) return false;
-    const gap = (large(a) ? 20 : 11) + (large(b) ? 20 : 11);
+  const blocked = !rule.canopy && world.animals.some(b => {
+    if (a===b || b.p) return false;
+    const other=forAnimal(b);
+    if (other.canopy) return false;
+    const gap=rule.gap+other.gap;
     const d = Math.hypot(b.x-x,1.5*(b.y-y));
     return d < gap && d < Math.hypot(b.x-a.x,1.5*(b.y-a.y));
   });
   if (!blocked) stride(a,dx*step,dy*step);
   if (blocked || distance <= speed) {
     a.goal = null;
-    const pause = a.i === ORIOLE ? 55 : a.i === CAT ? 32 : a.i === SPARROW ? 8 : 17;
     a.wait = blocked ? 4 : Math.floor(pause * (.6 + sample(a)));
-  } else if (a.i === SPARROW && Math.floor(world.time + a.j*3)%5 === 0) {
+  } else if (rule.pauseAt?.(a,world.time)) {
     a.wait = 2;
   }
 }
 
 // Vertical offsets belong to the sprite, not its ground position.
 function lift(a) {
-  if (a.i === ORIOLE && a.goal) {
-    return 19*Math.sin(Math.PI*(a.x-a.goal.from)/(a.goal.x-a.goal.from));
-  }
-  if (!a.moving) return 0;
-  const height = a.i === SPARROW ? 3 : a.i === SQUIRREL ? 4 : 1;
-  return height*Math.abs(Math.sin(a.phase));
+  const rule=forAnimal(a);
+  if(a.goal && rule.flight) return rule.flight(a);
+  if(!a.moving) return 0;
+  return (rule.hop ?? 1)*Math.abs(Math.sin(a.phase));
 }
 module.exports = {roam,stride,lift};
 
@@ -3175,220 +3877,41 @@ module.exports=function settingsUI({element,button,present,show,photo,summerUI})
 },
 "./sprites": function(module, require) {
 "use strict";
+const {forAnimal}=require('./animals/registry');
+const {lift}=require('./roam');
+const art={
+  cat:require('./animals/cat/art'),
+  dog:require('./animals/dog/art'),
+  sparrow:require('./animals/sparrow/art'),
+  oriole:require('./animals/oriole/art'),
+  pigeon:require('./animals/pigeon/art'),
+  squirrel:require('./animals/squirrel/art'),
+  koi:require('./animals/koi/art'),
+  tilapia:require('./animals/tilapia/art')
+};
 
-const {koi,tilapia}=require('./pond');
-const school=require('./school');
-const coats=require('./coats');
-const {lift} = require('./roam');
-function sprites({
-  R,
-  oval,
-  g
-}, time) {
-  function paint(a) {
-    if (a.i === 6) return (school.tilapia(a.j)?tilapia:koi)({R,oval,g},a,time);
+// All scenes use the same painter. Fish position themselves in water coordinates.
+// Land sprites draw around the feet, including portraits and cinematic close-ups.
+function sprites(pen,time) {
+  const {oval,g}=pen;
+  return function paint(a) {
+    const rule=forAnimal(a);
+    const sprite=art[rule.kind];
+    if(rule.aquatic) return sprite.draw(pen,a,time);
     if(a.frail && a.stage<2 && !a.portrait) a={...a,stage:2};
     g.save();
     g.translate(Math.round(a.x*2)/2, Math.round((a.y-lift(a))*2)/2);
-    if (a.left ?? (a.i === 4 && a.j%2)) g.scale(-1,1);
+    if(a.left ?? sprite.faceLeft?.(a)) g.scale(-1,1);
     if(a.stage>=2 && !a.portrait) {
       g.scale(1,a.stage===3 ? .6 : .82);
-      if(a.i===4 || a.i===7) oval(0,-5,7,6,a.i===4?'#bb956b':'#929cb1');
+      if(sprite.fluff) oval(0,-5,7,6,sprite.fluff);
     }
-    drawLand({...a,x:0,y:0,foot:a.moving ? Math.round(2*Math.sin(a.phase)) : 0});
+    sprite.draw(pen,{...a,x:0,y:0,foot:a.moving ? Math.round(2*Math.sin(a.phase)) : 0},time);
     g.restore();
-  }
-  function drawLand(a) {
-    let {
-      x,
-      y,
-      i,
-      j
-    } = a;
-    if (i === 8) {
-      oval(x - 8, y - 11, 6, 10, '#803c29');
-      oval(x - 7, y - 15, 4, 5, '#b46635');
-      oval(x, y - 6, 6, 7, '#b4602a');
-      oval(x + 3, y - 5, 3, 5, '#ffe2ba');
-      R(x, y - 19, 3, 6, '#76361d');
-      oval(x + 5, y - 12, 6, 5, '#ab5123');
-      R(x + 6, y - 14, 2, 2, '#28242c');
-      R(x + 10, y - 12, 2, 2, '#32232a');
-      return;
-    }
-    if (i === 7) {
-      R(x - 10, y - 7, 7, 3, '#344055');
-      oval(x, y - 6, 8, 5, '#9aa6bd');
-      oval(x + 5, y - 12, 4, 6, '#465469');
-      R(x + 2, y - 11, 7, 2, '#398b82');
-      R(x + 6, y - 15, 2, 2, '#ffbe62');
-      R(x + 9, y - 13, 4, 2, '#42384a');
-      R(x - 6 + a.foot, y - 6, 2, 7, '#465469');
-      R(x - 3 - a.foot, y - 6, 2, 7, '#465469');
-      return;
-    }
-
-    if (i === 4) {
-      g.save();
-      g.translate(Math.round(x), Math.round(y));
-      g.scale(.5,.5);
-      animal({
-        ...a,
-        x: 0,
-        y: 0
-      });
-      g.restore();
-      return;
-    }
-    animal(a);
-  }
-  function animal(a) {
-    let {
-        x,
-        y,
-        i
-      } = a,
-      k = ['#ee8a32', '#fff5da', '#383744', '#ba7848', '#986146', '#ffda26', '#ff703f'][i],
-      ink = '#302838',
-      w = '#fff8de',
-      t = a.stage ? 2 : Math.floor(Math.sin(time / 3) * 2);
-    if ([0, 4, 6].includes(i)) return special(a, x, y, i, t);
-    if (i >= 4) {
-      oval(x, y, 7, 4, k);
-      R(x - 10, y - 3, 5, 3, k);
-      R(x + 2, y - 7, 6, 6, k);
-      R(x + 7, y - 5, 3, 2, '#f49138');
-      R(x - 4, y - 2, 7, 3, i === 6 ? w : ink);
-      R(x + 3, y - 5, i === 5 ? 5 : 2, 2, ink);
-      if (a.moving) {
-        const flap = time%4 < 2 ? -1 : 1;
-        for (let n=0;n<5;n++) R(x-4-n,y-2+flap*n*2,7-n,3,ink);
-      }
-      return;
-    }
-    const coat=coats.dogs[a.j-3];
-    if(coat) k=coat[0];
-    const pattern=Math.floor(a.j/3);
-    if (!a.portrait) oval(x, y + 1, 16, 3, '#779655');
-    let h = y - 12 + (a.eat || a.stage>=2 ? 6 : 0);
-    R(x - 15, y - 12, 5, 10, k);
-    R(x - 19, y - 16 + t, 6, 7, k);
-    oval(x, y - 9, 13, 8, k);
-    for (let base of [-9, 5]) {
-      const j = base + (base < 0 ? a.foot : -a.foot);
-      R(x + j, y - 7, 5, 8, k);
-      R(x + j, y - 2, 6, 3, i === 2 ? k : w);
-    }
-    if (i === 3 && !coat) R(x - 6, y - 16, 4, 8, w);
-    if(coat) {
-      const patch=coat[1];
-      R(x-19,y-16+t,4,4,pattern%2 ? w : patch);
-      if(pattern===2 || pattern===4) oval(x-3,y-13,8,4,patch);
-      else oval(x-8,y-11,4,4,patch);
-      if(pattern===3 || a.j===5) oval(x-1,y-7,3,3,patch);
-      if(pattern===4) R(x-7,y-16,3,10,w);
-    }
-    oval(x + 8, h - 4, 10, 9, k);
-    for (let j of [0, 12]) {
-      const ear=coat ? (j===0 || pattern===3 ? coat[1] : k) : i===3 ? ink : k;
-      R(x + j, h - 16, 5, 10, ear);
-      R(x + j + 1, h - 15, 2, 4, '#e99781');
-      R(x + j + 2, h - 6, 2, 3, ink);
-      if(coat && i===2) R(x+j+2,h-6,1,1,w);
-    }
-    oval(x + 9, h, 5, 3, i === 2 && !coat ? '#80726e' : w);
-    R(x + 8, h - 2, 3, 2, ink);
-    if (a.love > time) {
-      R(x - 3, y - 36, 4, 5, '#e65453');
-      R(x + 2, y - 36, 4, 5, '#e65453');
-      R(x, y - 33, 4, 5, '#e65453');
-    }
-  }
-  function special(a, x, y, i, t) {
-    let b = '#462c30',
-      o = a.j%3 === 1 ? '#88818b' : a.j%3 === 2 ? '#4b4152' : '#ef872f',
-      w = '#fff6d9',
-      r = '#b14b23';
-    if (i === 0) {
-      const coat=coats.cats[a.j-3],pattern=Math.floor(a.j/3);
-      if(coat) [o,r]=coat;
-      const low=a.crouch || 0, reach=a.reach || 0;
-      if (!a.portrait) oval(x, y, 16, 2, '#799750');
-      for (let j = 0; j < 19; j++) {
-        let u = x - 14 - Math.round(4 * Math.sin(j / 6));
-        R(u - j*(reach*.65+low*.32) + (a.tail||0)*j*.18, y - j*(1-.74*reach-.35*low) - 4, 5, 3, j > 15 ? w : j % 7 < 3 ? r : o);
-      }
-      oval(x - 4, y - 9+low*2, 12+reach*3, 9-low*2, o);
-      oval(x + 4, y - 10+low*2, 6, 9-low*2, w);
-      if (reach) {
-        for (let side of [-1,1]) for (let leg of [0,1]) {
-          const tip=side*(7+leg*5+reach*12);
-          const py=-3-(leg*3+2)*reach;
-          R(side>0?5:tip,py,Math.abs(tip)-3,4,leg?r:o);
-          R(tip-2,py,5,4,w);
-        }
-      } else for (let j of [-11, -5, 1, 7]) R(x + j + (j < 0 ? a.foot : -a.foot), y - 3, 5, 4, w);
-      for (let j of [-12, -8, -4]) R(x + j, y - 16+low*4, 2, 5, r);
-      if(coat) {
-        if(pattern%2) oval(x-8,y-8+low*2,5,3,w);
-        if(pattern===2 || pattern===3) oval(x-11,y-11+low*2,4,4,r);
-        if(pattern>=4) R(x-11,y-16+low*2,4,12,w);
-      }
-      let v = y - 17 + low*7 - (a.look||0)*3 + (a.eat || a.stage>=2 ? 5 : 0);
-      for (let j = 0; j < 9; j++) for (let z of [-1, 1]) {
-        R(x + 5 + z * 9 - (z === 1 ? j : 0), v - 14 + j, j + 1, 1, r);
-        if (j > 2) R(x + 5 + z * 7 - (z === 1 ? j - 3 : 0), v - 14 + j, j - 2, 1, '#ffb398');
-      }
-      oval(x + 5, v, 11, 8, o);
-      for (let j of [2, 5, 8]) R(x + j, v - 8, 1, 4, r);
-      if(pattern===2 || pattern===5) R(x+4,v-7,3,10,w);
-      for (let z of [-1, 1]) {
-        R(x + 4 + z * 5, v - 2, 3, 4, b);
-        R(x + 4 + z * 5, v - 2, 1, 1, w);
-        oval(x + 5 + z * 2, v + 4, 4, 3, w);
-        for (let j of [2, 5]) R(x + (z < 0 ? -9 : 12), v + j, 7, 1, b);
-      }
-      R(x + 4, v + 2, 3, 2, '#a14444');
-      if (a.love > time) {
-        R(x, y - 38, 4, 4, '#dd3355');
-        R(x + 5, y - 38, 4, 4, '#dd3355');
-        R(x + 2, y - 35, 5, 4, '#dd3355');
-      }
-    } else if (i === 4) {
-      // One sparrow unit maps to one physical canvas pixel.
-      function oval(cx, cy, rx, ry, color) {
-        for (let row = -ry; row <= ry; row++) {
-          const half = Math.round(rx * Math.sqrt(1 - (row / ry) ** 2));
-          R(cx - half, cy + row, 2 * half + 1, 1, color);
-        }
-      }
-      if (!a.flying) for (let z of [-3, 3]) {
-        R(x + z, y - 4, 1, 5, b);
-        R(x + z, y, 4, 1, b);
-      }
-      for (let j = 0; j < 10; j++) R(x - 15 + j, y - 12 + Math.floor(j / 3), 2, 3, b);
-      oval(x, y - 8, 9, 6, '#e4c294');
-      oval(x - 3, y - 10, 7, 4, '#805034');
-      R(x - 8, y - 11, 9, 1, w);
-      R(x - 6, y - 9, 6, 1, b);
-      if (a.flying) {
-        for (let j=0;j<15;j++) {
-          const row=Math.round(-9+j*a.wing);
-          R(-6-Math.floor(j*.6),row,11-Math.floor(j*.55),2,j>10?b:j===8?w:'#945b35');
-        }
-      }
-      let v = y - 15 + (a.eat ? 5 : 0);
-      oval(x + 6, v, 6, 6, w);
-      oval(x + 6, v - 3, 6, 4, '#924727');
-      R(x + 3, v, 3, 3, b);
-      R(x + 9, v - 1, 2, 2, b);
-      R(x + 11, v, 5, 2, b);
-      R(x + 8, v + 3, 3, 3, b);
-    }
-  }
-  return paint;
+  };
 }
-module.exports = sprites;
+sprites.handOffset=a=>art[forAnimal(a).kind].handOffset ?? 20;
+module.exports=sprites;
 
 },
 "./state": function(module, require) {
@@ -3693,25 +4216,16 @@ const residents=require('./residents');
 const summer=require('./summer');
 const uncle = require('./uncle');
 
-const {
-  foods,
-  CAT,
-  WHITE,
-  BLACK,
-  SPARROW,
-  FISH,
-  ORIOLE,
-  dogs
-} = require('./catalog');
+const {foods,CAT,WHITE,BLACK,FISH,ORIOLE}=require('./catalog');
+const {forAnimal}=require('./animals/registry');
 const {lift} = require('./roam');
 const {dropLabel}=require('./freshness');
 const eco=require('./ecology');
 const {fishName}=require('./school');
-const first = ['「看你一身橘，就叫小橘吧。」牠伸了個懶腰。', '「小白，明天見！」白狗把頭靠了過來。', '「小白，你還帶朋友來喔？那你就是小黑。」', '「怎麼又多了一隻……好啦，你就叫小花。」', '麻雀在草地上找種子。', '黑色的眼帶，亮黃的羽毛。原來童謠裡的黃鸝長這樣。', '水面下閃過一抹紅。', '鴿子點著頭，沿著步道找碎屑。', '松鼠抱著前腳，尾巴在背後晃。'];
 function target(state, world, x, y) {
   if (summer.clue(state,x,y) || (state.p && uncle.hit(x,y))) return null;
   if (!state.p && state.m >= 3 && x >= 76 && x <= 122 && y >= 53 && y <= 111) return null;
-  const dist = a => Math.hypot(x-a.x,y-a.y+lift(a)+(a.i===FISH || a.i===ORIOLE ? 0 : a.i===SPARROW ? 5 : 10));
+  const dist = a => Math.hypot(x-a.x,y-a.y+lift(a)+forAnimal(a).hitOffset);
   return world.animals.filter(a=>!a.scared && a.p===state.p && dist(a)<20).sort((a,b)=>dist(a)-dist(b))[0];
 }
 function inspect(state, world, x, y, a=target(state,world,x,y)) {
@@ -3724,23 +4238,23 @@ function inspect(state, world, x, y, a=target(state,world,x,y)) {
   const symptom=eco.observe(a);
   if (symptom) return residents.pet(a) ? symptom.replace(/^牠/,residents.name(a)) : symptom;
   const id = a.i;
-  if (id !== ORIOLE) a.hold = world.time + 19;
+  if (!forAnimal(a).canopy) a.hold = world.time + 19;
   const marker=residents.meetingKey(a);
   if (!state.met[marker]) {
     state.met[marker]=true;
     if (residents.replacement(a)) return '是隻沒見過的'+(id===CAT?'貓':'狗')+'。「就叫你'+residents.name(a)+'吧。」';
     if (id===CAT && a.j) return residents.name(a)+'從長椅下探出頭來。';
     if (id===BLACK && eco.absent(state,WHITE,0)) return '「你是新來的吧？就叫你小黑好了。」';
-    return first[id];
+    return forAnimal(a).first(a);
   }
-  return residents.pet(a) ? residents.name(a)+'抬起頭來看你。' : first[id];
+  return residents.pet(a) ? residents.name(a)+'抬起頭來看你。' : forAnimal(a).first(a);
 }
 function feeding({
   animal,
   food
 }) {
   const name = residents.name(animal);
-  if(dogs.includes(animal.i) && food.i===3) return name+'吞下了水果裡的葡萄。葡萄可能讓狗急性腎損傷，現實中請立即聯絡獸醫。';
+  if(eco.isAcute(animal,food)) return forAnimal(animal).warning(name);
   const line=name + '吃了一口' + (food.spoiled ? dropLabel(food.i) : foods[food.i].name) + '。';
   return line+eco.observe(animal);
 }
@@ -3807,6 +4321,7 @@ module.exports = {
 const summer=require('./summer');
 const sprites=require('./sprites');
 const scenery=require('./scene');
+const oriole=require('./animals/oriole/art');
 const {CAT,ORIOLE}=require('./catalog');
 function park(pen,s,t) {
   if(s.m<4 || s.m>6) return;
@@ -3821,11 +4336,7 @@ function park(pen,s,t) {
     if(fledged) {
       for(const x of [220,235]) pen.scaled(x,37,.7,zoom=>sprites(zoom,0)({i:ORIOLE,j:0,x:0,y:0,left:true}));
     }
-    if(s.m>=5 && !fledged) for(const d of [-1,1]) {
-      const x=233+sway+4*d,y=48+Math.round(1.4*Math.sin(t*.31+d))-(s.m===6?3:0);
-      oval(x,y,3.5,4,'#deb449');R(x+d,y-1,1.5,1.5,'#302031');
-      R(x+2*d-1,y+1,3,1.5,'#ff8039');
-    }
+    if(s.m>=5 && !fledged) oriole.inNest(pen,t,sway,s.m);
     for(let j=0;j<7;j++) {
       R(222+sway+j,51+j,23-2*j,1,j%2?'#bb8044':'#956139');
       R(224+sway+j+(j*5%8),51+j,4,1,'#f4ce78');
@@ -3966,12 +4477,7 @@ function illustrate(pen,s,scene) {
     const dog=s.huntCast ? s.huntCast.dog : summer.pack(s)[0];
     if(dog) actor(dog.i,112,154,1.9,{j:dog.j,eat:true});
   }
-  else {
-    for(const x of [135,158]) {
-      oval(x,151,9,6,'#be8d4c');oval(x+4,146,5,5,'#dfbe69');
-      R(x+6,144,2,2,'#3e2e33');R(x+8,147,4,2,'#ef7733');
-    }
-  }
+  else oriole.onGround(pen);
 }
 module.exports={park,illustrate,scooter};
 
@@ -4384,155 +4890,20 @@ module.exports={create,hit,arrival,reaction,redLine,talk,tick,feed,draw,water};
 },
 "./waterbirds": function(module, require) {
 'use strict';
-const ink='#172c3b',ivory='#fffce3',shadow='#23556877';
-
-// Short stepped strokes keep necks, bills and plumes on the pixel grid.
-function stroke({R},x,y,u,v,width,color) {
-  const n=Math.max(1,Math.ceil(Math.max(Math.abs(x-u),Math.abs(y-v))));
-  for(let i=0;i<=n;i++) R(x+(u-x)*i/n,y+(v-y)*i/n,width,width,color);
-}
-function eye({R,oval},x,y,color) {
-  oval(x,y,1.5,1.5,ink);
-  oval(x,y,1,1,color);
-  R(x,y-.5,1.5,1.5,ink);R(x-.5,y-.5,.5,.5,ivory);
-}
-function ripple({R,oval},t,r) {
-  oval(0,0,r-1,1.5,shadow);
-  const d=(t%28)/7;
-  for(const k of [-1,1]) {
-    R(k*(r+d)-3,.5,6,.5,'#fffcd8');
-    R(k*(r+d+2)-2,1.5,5,.5,'#8ddfe4');
-  }
-  R(-r*.5+d,2,r,.5,'#c6fff2');
-}
-function grey(p,t) {
-  const {R,oval}=p;
-  ripple(p,t,13);
-  // Yellow shins, a thin white S-neck, slate flight feathers and a crest.
-  for(const d of [-1,1]) {
-    stroke(p,d*3,-17,d*4,-10,2,'#5e5842');
-    stroke(p,d*4,-9,d*5-2,-1,1.5,'#a0793e');
-    R(d*4,-9,.5,8,'#ffd373');
-  }
-  oval(1,-20,13,7,'#354858');
-  oval(-1,-21,12,7,'#c7d8d6');
-  oval(-8,-21,6,7,ivory);
-  for(let i=0;i<10;i++) {
-    const x=-6+i;
-    stroke(p,x,-23,x+13,-16,2,i<5?'#233949':'#496076');
-  }
-  oval(3,-23,11,5,'#778ea1');
-  oval(2,-24,9,4,'#9aafbc');
-  for(let i=0;i<3;i++) stroke(p,1+i*2,-26+i*1.5,10+i*2,-22+i*1.5,1,'#cbd4d1');
-  const nod=Math.sin(t*.058)*1.5;
-  for(let j=0;j<22;j++) {
-    const u=j/21;
-    const x=-11-3*Math.sin(u*6)-u*(4+nod);
-    const w=6-2*u;
-    R(x-2,-22-j,w+1,2,'#394954');
-    R(x-1.5,-22-j,w,2,'#c4d2d4');
-    R(x-.5,-22-j,w-2,2,ivory);
-    if(j%5<2 && j<14) R(x-1,-22-j,1,2,'#425063');
-  }
-  const x=-15-nod;
-  oval(x,-43,6.5,4,'#516272');
-  oval(x,-43,6,3.5,ivory);
-  stroke(p,x-1,-45,x+6,-46,1.5,ink);
-  stroke(p,x+5,-46,x+12,-43,1,ink);
-  stroke(p,x+6,-44,x+10,-41,.5,ink);
-  for(let i=0;i<13;i++) {
-    R(x-5-i,-44+i*.15,1,4-i*.25,'#a45a31');
-    R(x-5-i,-44+i*.15,1,2-i*.1,'#ffb842');
-  }
-  eye(p,x-3,-43.5,'#ffce39');
-}
-function king(p,t,b) {
-  const {R,oval,g}=p;
-  if(b.dive) {
-    g.rotate((b.returning?-1:1)*Math.min(1,b.dive*4)*.83);
-    const lift=6+Math.sin(t*1.8)*5;
-    stroke(p,-4,-8,-14,-9-lift,4,'#194977');
-    stroke(p,-4,-8,-12,-9-lift,2,'#24c2cd');
-  }
-  R(-4,-2,2,3,'#b64b28');R(0,-2,2,3,'#b64b28');
-  stroke(p,-5,-6,-11,-3,3,'#15416c');
-  stroke(p,-5,-6,-11,-4,1,'#0ab1d7');
-  oval(-2,-7,6,6,'#163957');
-  oval(0,-7,5,5,'#ef792f');oval(2,-6,2,3,'#ffb436');
-  oval(-4,-8,4,4,'#0475a4');
-  stroke(p,-4,-11,-9,-5,1.5,'#20d9dd');
-  R(-6,-8,2,1,'#7df2e1');R(-4,-6,1,1,'#4cdddc');
-  oval(1,-14,6.5,5,ink);oval(1,-15,6,4,'#12567e');
-  for(let i=0;i<4;i++) R(-3+i*2,-17-(i%2),1.5,1,'#62f1df');
-  R(-5,-14,11,2,'#098bab');R(-4,-12,4,3,ivory);
-  R(0,-13,4,3,'#fb822b');R(3,-10,3,2,ivory);
-  R(5,-14,7,2,ink);R(11,-13.5,5,1,ink);
-  R(5,-12,6,.5,'#db6c34');eye(p,3,-14,'#78e6db');
-}
-function grebe(p,t,b) {
-  const {R,oval,g}=p;
-  ripple(p,t,b.dip?13:10);
-  if(b.dip===1) {
-    for(let i=0;i<3;i++) R((t+i*3)%11-4,-(t+i*5)%6,1.5,1.5,'#d9fbde');
-    return;
-  }
-  g.translate(0,3*b.dip);
-  oval(-1,-3,9,3.5,'#473737');oval(-2,-3,7,3,'#775343');
-  oval(-3,-4,5,2,'#a4704d');R(-8,-4,5,1,'#d6ac72');
-  R(-10,-1,15,1,'#dccaa0');
-  g.translate(5,-5+Math.sin(t*.17)*.5);
-  g.rotate(b.dip*1.7);
-  oval(-1,-2,4,4,'#98442a');
-  oval(0,-6,4.5,4.5,'#322b30');oval(0,-4,4,3,'#ad5228');
-  R(3,-6,5,2,ink);R(7,-6,2,1,ink);
-  R(3,-6,2,2,'#fff280');
-  R(1,-8,2,2,ink);R(1,-8,1,1,'#ffca65');
-}
-function hen(p,t) {
-  const {R,oval}=p;
-  ripple(p,t+5,14);
-  const tail=-9+Math.sin(t*.14)*1.5;
-  stroke(p,-9,-7,-13,tail,4,ink);
-  stroke(p,-9,-5,-12,tail+3,2,ivory);
-  oval(-1,-5,11,5.5,ink);
-  oval(-3,-6,8,4,'#56453c');oval(-3,-7,6,2,'#745644');
-  stroke(p,-9,-5,-3,-3,1.5,ivory);R(-3,-4,5,1,ivory);
-  oval(6,-8,5,6,'#293942');
-  const h=-14+Math.sin(t*.16);
-  oval(7,h,5,5,ink);
-  R(10,h-4,3,6,'#d42f2d');
-  R(11,h,5,2,'#ff3629');R(15,h,3,1.5,'#ffe353');
-  R(10,h-4,2,1,'#ff7a42');eye(p,7,h-1,'#fc503c');
-}
-function night(p,t) {
-  const {R,oval}=p;
-  for(const d of [-1,1]) {
-    R(d*3,-9,1.5,8,'#bc8032');R(d*3,-7,1,6,'#ffe084');
-    R(d*3-3,-1,5,1,'#b47733');
-  }
-  oval(1,-14,12,9,'#445a64');
-  oval(-2,-14,10,8,'#ece3ca');
-  stroke(p,3,-15,14,-9,3,ink);
-  oval(5,-15,8,6,'#899eae');
-  oval(4,-17,7,4,'#b8c6cc');
-  oval(4,-21,8,3,'#223748');
-  const h=-22+Math.sin(t*.061)*.5;
-  oval(-6,h,8,7,ivory);
-  oval(-5,h-3,8,4,ink);
-  stroke(p,0,h-5,8,h-5,1,ivory);stroke(p,8,h-5,15,h-2,1,ivory);
-  stroke(p,1,h-4,11,h-2,.5,'#d6e5da');
-  for(let i=0;i<10;i++) R(-12-i,h-1+i*.28,1,4-i*.3,ink);
-  eye(p,-9,h,'#fa4927');
-}
-const sprites={grey,king,grebe,hen,night};
+const sprites={
+  grey:require('./animals/grey-heron/art'),
+  king:require('./animals/kingfisher/art'),
+  grebe:require('./animals/little-grebe/art'),
+  hen:require('./animals/moorhen/art'),
+  night:require('./animals/night-heron/art')
+};
 function draw(p,f,t) {
   for(const b of f.birds) {
-    if(b.id==='king' && t%156>=120 && t%156<140) {
-      p.scaled(72,133,1,pen=>ripple(pen,t%156-120,7));
-    }
+    const sprite=sprites[b.id];
+    sprite.before?.(p,t);
     p.scaled(b.x,b.y,1,pen=>{
       if(b.left || b.returning) pen.g.scale(-1,1);
-      sprites[b.id](pen,t,b);
+      sprite.draw(pen,t,b);
     });
   }
 }
@@ -4548,12 +4919,8 @@ const journal=require('./journal');
 
 // Visitors are observed at a distance. Keep them out of the resident slots,
 // feeding queues and death ledger. Both drawing and taps use this pose.
+const {waterbirds}=require('./animals/registry');
 const notes={
-  grey:'蒼鷺站了好久。水裡的倒影晃了好幾次，牠才抬起一隻腳。',
-  king:'翠鳥把頭偏向水面。才一眨眼，那抹藍就從枝頭掠了下來。',
-  grebe:'小鸊鵜潛進水裡。你還在看那圈波紋，牠已經從旁邊探出頭來。',
-  hen:'紅冠水雞從荷葉邊游過，尾巴一翹，露出一小片白。',
-  night:'夜鷺縮著脖子，站在石頭上。那雙紅眼睛一直盯著水面。',
   leaf:'荷葉攤開了。水珠在葉面滾了一圈，停在正中央。',
   bud:'荷葉中間冒出一支花苞，尖尖的地方透著粉紅色。',
   flower:'荷花開了。阿伯把帽子往後推，蹲下來看花心裡的小蟲。',
@@ -4574,22 +4941,10 @@ function frame(s,t=0) {
   const lotus=stage<3 ? null : s.m>=9 && stage>=5 && r.bloomed ? 'pod' :
     stage===6 ? 'flower' : stage===5 ? 'bud' : 'leaf';
   const birds=[];
-  if(stage>=2 && winter) birds.push({id:'grey',x:stage>=5?261:238,y:118,w:21,h:49});
-  if(stage>=3) {
-    const phase=t%156;
-    const dive=phase<112 || phase>=134 ? 0 : phase<120 ? (phase-112)/8 : (134-phase)/14;
-    birds.push({id:'king',x:51+21*dive,y:91+40*dive,w:14,h:19,dive,returning:phase>=120 && phase<134});
+  for(const visitor of Object.values(waterbirds)) {
+    const pose=visitor.pose({stage,winter,t});
+    if(pose) birds.push(pose);
   }
-  if(stage>=4) {
-    const phase=t%184,angle=t*.023;
-    const dip=phase>118 && phase<140 ? Math.min(1,(phase-118)/5,(140-phase)/5) : 0;
-    birds.push({id:'grebe',x:126+24*Math.sin(angle),y:126+1.5*Math.sin(angle*2),w:14,h:16,left:Math.cos(angle)<0,dip});
-  }
-  if(stage>=5) {
-    const angle=t*.017;
-    birds.push({id:'hen',x:winter?221+8*Math.cos(angle):235+23*Math.cos(angle),y:126+1.5*Math.sin(angle*2),w:16,h:21,left:Math.sin(angle)>=0});
-  }
-  if(stage>=6) birds.push({id:'night',x:179,y:113,w:17,h:30});
   const plants=[];
   if(stage>=5) {
     plants.push({id:lotus,x:23,y:133},{id:lotus,x:295,y:131});
@@ -4604,8 +4959,10 @@ function hit(s,t,x,y) {
   const f=frame(s,t);
   if(!f) return null;
   const bird=f.birds.find(b=>{
-    const bill=b.id==='grey' && y<b.y-32 ? 34 : b.w;
-    return x>=b.x-bill && x<=b.x+b.w && y>=b.y-b.h && y<=b.y+3 && b.dip!==1;
+    const rule=waterbirds[b.id];
+    if(rule.submerged?.(b)) return false;
+    const bill=rule.leftReach?.(b,y) ?? b.w;
+    return x>=b.x-bill && x<=b.x+b.w && y>=b.y-b.h && y<=b.y+3;
   });
   if(bird) return bird.id;
   const plant=f.plants.find(p=>Math.abs(p.x-x)<=11 && Math.abs(p.y-y)<=10);
@@ -4614,7 +4971,7 @@ function hit(s,t,x,y) {
 }
 function observe(s,id) {
   if(id==='grey' && (!s.p || !hasHeron(frame(s)))) return '';
-  const line=notes[id];
+  const line=waterbirds[id]?.note ?? notes[id];
   if(!s.journal?.some(e=>e.type==='pond' && e.date===s.m+'月' && e.id===id)) {
     journal.add(s,'pond',{id,line});
   }
