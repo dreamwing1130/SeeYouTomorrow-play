@@ -1767,10 +1767,58 @@ function gestures(canvas,host,{enabled,target,canHandle,preview,commit}) {
 module.exports=gestures;
 
 },
+"./grass": function(module, require) {
+'use strict';
+
+// Each clump grows up from a common baseline. Keep the short blades and
+// flowers on the lawn distinct from the flat, round leaves at the pond.
+function tuft(R,x,y,h,dark,light) {
+  R(x,y-h,1,h,dark);
+  R(x-2,y-h+2,1,h-3,dark);
+  R(x-1,y-2,1,2,dark);
+  R(x+1,y-3,1,3,dark);
+  R(x+2,y-h+1,1,h-3,light);
+  R(x,y-h,1,2,light);
+}
+function flower(R,x,y,h,warm) {
+  const top=y-h,petal=warm?'#ffe484':'#fffbe1';
+  R(x,y-h,1,h,'#437445');
+  R(x-2,y-4,2,1,'#5d933f');
+  R(x+1,y-3,2,1,'#82ac46');
+  R(x-1,top-1,3,3,petal);
+  R(x,top-2,1,5,petal);
+  R(x-2,top,5,1,petal);
+  R(x,top,1,1,'#df8840');
+}
+function verge(R,random) {
+  R(0,178,320,2,'#3f7749');
+  for(let x=0;x<320;x+=2+random(3)){
+    const y=177-random(4);
+    R(x,y,5,180-y,'#548e45');
+    tuft(R,x+1,y,4+random(4),'#548e45','#83ae47');
+  }
+  for(let x=4;x<320;x+=18+random(24)){
+    flower(R,x,178,6+random(5),random(3)===0);
+  }
+  for(let x=0;x<320;x+=3+random(4)){
+    tuft(R,x,180,4+random(4),'#3f7749','#6ba247');
+  }
+}
+function regrow(R,rest) {
+  for(let i=0;i<rest*6;i++){
+    const x=8+(i*73)%304,y=127+(i*47)%40;
+    tuft(R,x,y,4+i%3,'#538b45','#7aad46');
+    if(i%3===0) flower(R,x,y,8,false);
+  }
+}
+module.exports={verge,regrow};
+
+},
 "./habitat": function(module, require) {
 'use strict';
 const {water}=require('./ecology');
 const {recovery}=require('./pond-history');
+const grass=require('./grass');
 
 // Keep the worn turf where food was actually left. One mark per visit,
 // including old saves that predate coordinates in the journal.
@@ -1831,15 +1879,18 @@ function pond({R,oval},s,t){
 }
 function draw(pen,s,w,page){
   const a=s.autumn;
-  if(page) pond(pen,s,w.time);
-  else if(s.m>=7 && a) ground(pen,s,w);
-  if(!a || a.empty || a.crisis || (page && recovery(s))) return;
-  for(let i=0;i<a.rest[page]*6;i++){
-    const x=8+(i*73)%304,y=page?156+(i*17)%18:127+(i*47)%40;
-    if(page) pen.oval(x,y,7,2,'#549548');
-    else pen.R(x,y-6,1,7,'#437445');
+  if(!page){
+    if(s.m>=7 && a) ground(pen,s,w);
+    if(a && !a.empty && !a.crisis) grass.regrow(pen.R,a.rest[0]);
+    return;
+  }
+  pond(pen,s,w.time);
+  if(!a || a.empty || a.crisis || recovery(s)) return;
+  for(let i=0;i<a.rest[1]*6;i++){
+    const x=8+(i*73)%304,y=156+(i*17)%18;
+    pen.oval(x,y,7,2,'#549548');
     pen.oval(x-2,y-5,3,1.5,'#80b74d');
-    if(i%3===0) pen.oval(x,y-8,2,2,page?'#ffbcbb':'#fff6cf');
+    if(i%3===0) pen.oval(x,y-8,2,2,'#ffbcbb');
   }
 }
 module.exports={draw,patches};
@@ -2895,6 +2946,7 @@ module.exports = {roam,stride,lift};
 "./scene": function(module, require) {
 "use strict";
 const eco=require('./ecology');
+const grass=require('./grass');
 
 function scenery({
   R,
@@ -2944,6 +2996,11 @@ function scenery({
           R(x+dx-1,y+dy-1,2,.5,'#dce67d');
         }
       }
+      for (let i = 0; i < 65; i++) {
+        const x=r(320), y=170+r(12);
+        oval(x,y,6,4,'#478657');
+        R(x,y-4,2,2,i%2?'#ffe58e':'#fffbe1');
+      }
     } else {
       oval(108, 107, 55, 5, '#7aa456');
       for (let x of [72, 135]) R(x, 80, 4, 28, '#4a4740');
@@ -2951,12 +3008,7 @@ function scenery({
         R(64, y, 84, 6, '#974f38');
         R(64, y, 84, 3, '#eea75b');
       }
-    }
-    for (let i = 0; i < 65; i++) {
-      let x = r(320),
-        y = 170 + r(12);
-      oval(x, y, 6, 4, '#478657');
-      R(x, y - 4, 2, 2, i % 2 ? '#ffe58e' : '#fffbe1');
+      grass.verge(R,r);
     }
   }
   function aunt(emptyHanded=false) {
@@ -4517,7 +4569,8 @@ function frame(s,t=0) {
   const r=recovery(s);
   if(!r?.stage || water(s)>=2) return null;
   const {stage}=r;
-  const winter=s.m<=3 || s.m>=11;
+  // The calendar controls migration, even when recovery begins late.
+  const winter=s.m===12 || s.m===1 || s.m===2;
   const lotus=stage<3 ? null : s.m>=9 && stage>=5 && r.bloomed ? 'pod' :
     stage===6 ? 'flower' : stage===5 ? 'bud' : 'leaf';
   const birds=[];
@@ -4545,6 +4598,7 @@ function frame(s,t=0) {
   const leaves=beds.filter(b=>b[3]<=stage);
   return {stage,winter,lotus,birds,plants,leaves};
 }
+const hasHeron=f=>f?.birds.some(b=>b.id==='grey');
 function hit(s,t,x,y) {
   if(!s.p) return null;
   const f=frame(s,t);
@@ -4559,6 +4613,7 @@ function hit(s,t,x,y) {
   return f.leaves.some(([u,v,r])=>Math.abs(u-x)<=r && Math.abs(v-y)<=6) ? 'leaf' : null;
 }
 function observe(s,id) {
+  if(id==='grey' && (!s.p || !hasHeron(frame(s)))) return '';
   const line=notes[id];
   if(!s.journal?.some(e=>e.type==='pond' && e.date===s.m+'月' && e.id===id)) {
     journal.add(s,'pond',{id,line});
@@ -4569,10 +4624,12 @@ function arrival(s) {
   const f=frame(s);
   if(!f) return recovery(s)?.stage===0 && water(s)<2 ?
     '阿伯望著空蕩蕩的淺灘。「前陣子還有鳥來，今天連岸邊的嫩芽都不見了。」' : '';
-  if(f.winter && s.m>=11 && f.stage>=2) return '一道長長的影子落在淺灘上。阿伯朝你比了個「噓」。';
+  if(hasHeron(f)) return s.m===12 ?
+    '一道長長的影子落在淺灘上。阿伯朝你比了個「噓」。' :
+    '淺灘多了一雙長腿。阿伯放輕腳步，朝你招了招手。';
   if(f.lotus==='pod') return '風吹過乾了的荷葉，蓮蓬跟著晃了一下。';
   return ['','阿伯兩手空空，指著岸邊剛探出頭的嫩芽。',
-    f.winter?'淺灘多了一雙長腿。阿伯放輕腳步，朝你招了招手。':'水邊的草長高了，風一吹，整排跟著彎下腰。',
+    '水邊的草長高了，風一吹，整排跟著彎下腰。',
     '左邊的樹枝閃過一抹藍。水面浮著幾片小圓葉。',
     '水裡有個毛茸茸的小腦袋。咦，怎麼又不見了？',
     '荷葉間冒出一點粉紅。旁邊游過一隻額頭紅紅的鳥。',
@@ -4581,10 +4638,10 @@ function arrival(s) {
 function remark(s) {
   const f=frame(s);
   if(!f) return '';
-  if(f.winter && s.m>=11 && f.stage>=2) return s.m===12 ?
-    '明年第一天，我還在這裡等你喔。' : '那個長腳的，我站到腳都痠了，牠還站在那裡。';
+  if(hasHeron(f)) return s.m===12 ?
+    '明年第一天，我還在這裡等你喔。' : '我來的時候牠就站在那裡了。你看，還是那隻腳。';
   if(f.lotus==='pod') return '上次我們一起看的那朵，現在結籽了。';
-  return ['','',f.winter?'我來的時候牠就站在那裡了。你看，還是那隻腳。':'',
+  return ['','','',
     '你看那根樹枝。等一下，牠還會飛回來。',
     '我在跟牠比憋氣。唉，又輸了。',
     '你猜哪朵會先開？我猜左邊那朵。',
