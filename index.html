@@ -428,7 +428,7 @@ const tail=tile([
 function draw(pen,a,time) {
   const {R}=pen;
   const [f,s]=cats[a.j-3]||coats[a.j]||coats[0];
-  const c={f,s,w:'#fff4d8',p:'#ffad87'};
+  const c={f,s,w:'#fff4d8',p:'#ffad87',farPaw:'#e5be95'};
   const ink='#392830';
   const eyes=[2,5,8,10,14].includes(a.j)?'#ffe29a':ink;
   const low=rest(a,4)+Math.round(4*(a.crouch||0));
@@ -453,11 +453,11 @@ function draw(pen,a,time) {
       R(x+2,-8+low,7-swish,4,f);
       R(x+4,-4+low,4,1,f);
     }
-    legs(pen,a,c,7);
+    legs(pen,a,c,7,1);
   }
-  // The bib overlaps the shoulder even at full extension.
+  // Keep both forelegs under the bib, with the far shoulder tucked behind it.
   R(-1,-15+low,11,7,c.w);
-  R(2,-8+low,7,2,c.w);
+  R(0,-8+low,10,2,c.w);
   body(pen,c,-15,-16+low);
   if(a.j>=3 && Math.floor(a.j/3)%2) R(-12,-9+low,5,4,c.w);
   const x=-3+Math.round(reach*.45)+(tucked?2:0);
@@ -1261,7 +1261,7 @@ function shadow(pen,x,y,scale=1) {
 }
 // Far and near paws travel in opposite pairs. Keep their ground contact
 // even while the body bobs. The back pair is a shade darker.
-function legs({R},a,c,length) {
+function legs({R},a,c,length,front=4) {
   if(a.stage>=3 && !a.portrait) {
     R(-13,-5,27,5,c.s);
     R(6,-3,12,4,c.w);
@@ -1271,14 +1271,16 @@ function legs({R},a,c,length) {
   const phase=a.phase||0;
   const stride=a.foot||0;
   const lift=a.moving ? Math.round(Math.abs(Math.sin(phase))) : 0;
-  for(const [base,dir,near] of [[-7,-1,false],[9,1,false],[-12,1,true],[4,-1,true]]) {
+  for(const [base,dir,near] of [[-7,-1,false],[front+5,1,false],[-12,1,true],[front,-1,true]]) {
     const x=base+dir*stride;
     const raised=a.moving && dir*Math.cos(phase)>0 ? 2 : 0;
     const bottom=(near?1:0)+lift-raised;
     const y=-length;
-    R(base,y,4,3,near?c.f:c.s);
-    R(x,y+2,4,bottom-y-2,near?c.f:c.s);
-    R(x,bottom-2,5,2,near?c.w:c.s);
+    const fur=near?c.f:c.s;
+    const sock=near?c.w:(c.farPaw||c.s);
+    R(base,y,4,3,fur);
+    R(x,y+2,4,bottom-y-2,fur);
+    R(x,bottom-2,5,2,sock);
   }
 }
 // Lower the body onto folded paws without scaling or blurring the pixel rows.
