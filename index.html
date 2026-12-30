@@ -1362,7 +1362,7 @@ const {
 const {
   bite
 } = require('./state');
-const {fishPosition,swim}=require('./pond');
+const {fishPosition,swim,openWater}=require('./pond');
 const {roam,stride} = require('./roam');
 const {meal,retreat,acceptsTouch} = require('./contact');
 const {footprint,landing} = require('./feeding');
@@ -1392,7 +1392,8 @@ function spawn(state) {
   for (let j = 0; j < 2 + (h[SPARROW] || 0) * 2; j++) animals.push(animal(SPARROW, (j<9?125:31) + j % 3 * 24, 119 + Math.floor(j % 9 / 3) * 18, j));
   for (let j = 0; j < (h[PIGEON] || 0); j++) animals.push(animal(PIGEON, 38 + j % 2 * 185, 121+Math.floor(j/2)*18, j));
   if (h[SQUIRREL]) animals.push(animal(SQUIRREL, 303, 165));
-  for (const j of school.residents(state)) animals.push(animal(FISH, ...fishPosition(j,state.m), j));
+  const channel=openWater(state);
+  for (const j of school.residents(state)) animals.push(animal(FISH, ...fishPosition(j,state.m,channel), j));
   for(const a of animals) if(residents.pet(a)) a.j=residents.current(state,a.i,a.j).j;
   if(state.autumn && !state.autumn.empty) {
     if(state.autumn.returned) animals.push(animal(SPARROW,92,129,80));
@@ -1407,6 +1408,7 @@ function spawn(state) {
   }
   return {
     animals:present,
+    channel,
     patches:require('./habitat').patches(state),
     uncle: uncle.create(),
     nextArrival: [0, 0],
@@ -1516,7 +1518,7 @@ function tick(state, world, focused=null, action=null) {
         uncle.feed(a,world.uncle,time);
         continue;
       }
-      swim(a, animals, time, food);
+      swim(a, animals, time, food,world.channel);
       if (!food || distance(a, food) >= 32) continue;
     } else {
       if (!food && !fleeing && !a.temp && a.y >= 115 && a.i !== ORIOLE) {
@@ -1766,6 +1768,7 @@ module.exports=gestures;
 "./habitat": function(module, require) {
 'use strict';
 const {water}=require('./ecology');
+const {recovery}=require('./pond-history');
 
 // Keep the worn turf where food was actually left. One mark per visit,
 // including old saves that predate coordinates in the journal.
@@ -1828,7 +1831,7 @@ function draw(pen,s,w,page){
   const a=s.autumn;
   if(page) pond(pen,s,w.time);
   else if(s.m>=7 && a) ground(pen,s,w);
-  if(!a || a.empty || a.crisis) return;
+  if(!a || a.empty || a.crisis || (page && recovery(s))) return;
   for(let i=0;i<a.rest[page]*6;i++){
     const x=8+(i*73)%304,y=page?156+(i*17)%18:127+(i*47)%40;
     if(page) pen.oval(x,y,7,2,'#549548');
@@ -1846,6 +1849,7 @@ const {foods}=require('./catalog');
 const {purchase,placeFood}=require('./state');
 const {discard,labels,dropLabel}=require('./freshness');
 const uncle=require('./uncle');
+const wetland=require('./wetland');
 const contact=require('./contact');
 const {meetingKey}=require('./residents');
 const journal=require('./journal');
@@ -1882,6 +1886,8 @@ module.exports=function interactions(game,{ui,view,update,end}) {
   function touchTarget(x,y) {
     const {world}=game;
     if (state.done || game.selected || foodAt(x,y)>=0) return null;
+    const observation=wetland.hit(state,world.time,x,y);
+    if(observation) return {observation};
     const a=story.target(state,world,x,y);
     return a && contact.canInteract(a) ? a : null;
   }
@@ -1918,6 +1924,11 @@ module.exports=function interactions(game,{ui,view,update,end}) {
         update(text);
         view.draw(state,world);
       });
+    }
+    const observation=pressedAnimal?.observation ?? wetland.hit(state,world.time,x,y);
+    if(observation) {
+      world.quiet=world.time+45;
+      return update(wetland.observe(state,observation));
     }
     const a=pressedAnimal ?? story.target(state,world,x,y);
     const first=a && !state.met[meetingKey(a)];
@@ -2002,7 +2013,7 @@ function choices(s,month) {
         }
         break;
       }
-      case 'talk': case 'road': case 'route': case 'bill': line=e.line; break;
+      case 'pond': case 'talk': case 'road': case 'route': case 'bill': line=e.line; break;
       case 'contact': line=e.action+animalName(e.who)+(e.fled?'，牠嚇跑了':''); break;
       default: continue;
     }
@@ -2082,6 +2093,136 @@ function fishLost(s,slot) {
   return absent(s,FISH,slot) || oxygenVictims(s).includes(slot);
 }
 module.exports={oxygenVictims,absent,fishLost};
+
+},
+"./lotus": function(module, require) {
+'use strict';
+
+// All plants are anchored in pond coordinates. Draw stems from the waterline
+// up to the flower, then a second row of leaves in front of them.
+function reeds({R,oval},x,y,h,t,autumn) {
+  const dark=autumn?'#756038':'#275f48',mid=autumn?'#b98d41':'#528f41';
+  const light=autumn?'#edc965':'#a5cc52';
+  oval(x,y,10,1.5,'#30696688');
+  for(let i=0;i<7;i++) {
+    const k=x+i*2-6,lean=(i-3)*.32;
+    const n=h*(.54+(i*7%5)*.12);
+    for(let j=0;j<n;j+=2) {
+      const bend=(j/n)**2*(lean*6+Math.sin(t*.045+x)*1.5);
+      R(k+bend,y-j-2,2,2,dark);
+      R(k+bend+.5,y-j-2,1,2,i%3?mid:light);
+    }
+  }
+  if(h>=13) for(const d of [-1,1]) {
+    const k=x+d*3,b=y-h+d*2;
+    R(k,b,1,y-b,dark); R(k,b-3,1,3,light);
+    R(k-1,b,3,6,'#713f30'); R(k,b,1,5,'#bf703d');
+  }
+  R(x-8,y+1,12,.5,'#cef3bd');
+}
+function waterline({R,oval},f,t,clear) {
+  const {stage,lotus}=f;
+  if(clear) {
+    R(0,117,320,51,['','#83dfbf0b','#62d4c61c','#31c1d935','#30badd48','#31b9da58','#22b8dd5e'][stage]);
+    for(let i=0;i<stage*4;i++) {
+      const x=9+i*67%294,y=121+i*29%44,phase=(t+i*23)%56;
+      if(phase>24) continue;
+      const w=Math.min(phase,24-phase)*.5;
+      R(x-w,y,w*2,.5,'#c3fff0');
+      if(w>4) R(x-.5,y-1.5,1,3.5,'#ffffd9');
+    }
+  }
+  const autumn=lotus==='pod';
+  for(const side of [1,-1]) {
+    const x=side===1?10:310;
+    reeds({R,oval},x,117,6+stage*2,t,autumn);
+    if(stage>=2) reeds({R,oval},x+19*side,119,5+stage*2,t+12,autumn);
+    if(stage>=4) reeds({R,oval},x+33*side,116,3+stage,t+4,autumn);
+  }
+  if(stage>=3) {
+    // A low branch for the kingfisher, reachable without covering the uncle.
+    for(let i=0;i<13;i++) {
+      const x=27+i*2.5,y=98-Math.min(i,7);
+      R(x,y,3,Math.max(1,6-i*.4),'#654035');
+      R(x,y,3,1,'#ad7044');
+    }
+    for(const [x,y] of [[39,91],[43,87],[35,92],[55,94]]) {
+      oval(x,y,3,1.5,'#337451');R(x-2,y-1,4,1,'#99cc57');
+    }
+  }
+  if(stage===6) {
+    oval(179,117,17,2,'#337078');
+    oval(179,115,14,4,'#606e66');oval(178,113,12,3,'#929c85');
+    R(170,111,11,1,'#c8cc9d');R(167,118,14,1,'#b0dfc8');
+  }
+}
+function leaf({R,oval},x,y,r,dry) {
+  const edge=dry?'#806638':'#24644d',rim=dry?'#b78942':'#489248';
+  const top=dry?'#cca451':'#80bb51',vein=dry?'#f1d477':'#bfe16b';
+  oval(x,y+2,r+1,r*.32,'#18697577');
+  oval(x,y+.5,r,r*.36,edge);
+  oval(x,y-1,r,r*.36,rim);
+  oval(x-1,y-1,r-1,r*.29,top);
+  for(let i=0;i<4;i++) {
+    const w=i*r*.21;
+    R(x-w-2,y-1+i*.5,2.5,.5,rim);
+    R(x+w,y-1-i*.5,2.5,.5,vein);
+    R(x-w,y-1-i*.6,2,.5,vein);
+  }
+  R(x-1,y-1,3,1,vein);
+  if(!dry && r>8) {
+    R(x+3,y-1,2,1,'#d0fce3');R(x+3,y-1.5,1,1,'#fffce1');
+  }
+}
+function bloom({R,oval},x,y,id) {
+  if(id==='pod') {
+    oval(x,y+1,3,3,'#886236');oval(x,y-1,5,2,'#c18d48');
+    R(x-3,y-2,6,1,'#ffcf73');
+    for(const d of [-3,0,3]) R(x+d,y-1,1.5,1.5,'#624632');
+  } else if(id==='bud') {
+    oval(x,y,3,5,'#c7486b');oval(x,y,2,5,'#ff7990');
+    R(x,y-6,1,8,'#ffd0b3');R(x-1,y-4,1,5,'#fff4ca');
+    R(x-2,y+3,5,2,'#529044');R(x-3,y+1,1,3,'#88ae42');
+  } else {
+    function petal(dx,dy,width,tint) {
+      for(let j=0;j<10;j++) {
+        const u=j/10,w=Math.ceil(width*Math.sin((u+.05)*Math.PI));
+        const l=x+dx*(1-u)-w/2,b=y+dy*(1-u)+3*u;
+        R(l,b,w,2,'#db4970');
+        R(l+.5,b,Math.max(1,w-1),1.5,j<3?'#ff7996':tint);
+        if(j>4) R(l+1,b,1,1.5,'#fff6d5');
+      }
+    }
+    petal(0,-9,6,'#ffb1b4');
+    for(const side of [-1,1]) {
+      petal(6*side,-8,6,'#ffd5c9');
+      petal(10*side,-5,5,'#ffacb0');
+    }
+    oval(x,y+1,5,2,'#fff3df');oval(x,y,3,1.5,'#ffac26');
+    R(x-1,y-1,3,1,'#fff48b');
+    for(const side of [-1,1]) petal(side*11,0,5,'#ff9cb1');
+    oval(x,y+4,5,1.5,'#e65a80');oval(x,y+3,4,1.5,'#ffd2c9');
+    R(x-2,y+2,4,1,'#fff3d8');
+  }
+}
+function draw(pen,f,t,clear) {
+  waterline(pen,f,t,clear);
+  if(!f.lotus) return;
+  const dry=f.lotus==='pod';
+  if(f.stage>=5) for(const [x,y] of [[7,142],[310,137],[271,145]]) {
+    pen.R(x,y,1.5,15,'#326248');
+    leaf(pen,x,y,8,dry);
+  }
+  for(const p of f.plants) {
+    const y=p.y+(p.x===49?16:22);
+    pen.oval(p.x,y,6,1.5,'#27687099');
+    pen.R(p.x,p.y+4,2,y-p.y-4,'#2a6948');
+    pen.R(p.x+.5,p.y+5,.5,y-p.y-5,'#9dbf53');
+    bloom(pen,p.x,p.y,p.id);
+  }
+  for(const [x,y,r] of f.leaves) leaf(pen,x,y+.5*Math.sin(t*.09+x),r,dry);
+}
+module.exports=draw;
 
 },
 "./main": function(module, require) {
@@ -2262,17 +2403,79 @@ module.exports=function monthFlow(game,{doc,host,store,ui,view,update}) {
 };
 
 },
+"./pond-history": function(module, require) {
+'use strict';
+
+// Replay the existing journal. A month counts once, including placements
+// cleaned up afterwards. Photos and play time never advance the habitat.
+const cache=new WeakMap();
+function recovery(s) {
+  const a=s.autumn;
+  if(!a?.stop?.[1] || a.talks?.['1/1']!==4) return null;
+  const log=s.journal || [];
+  const last=cache.get(s);
+  if(last && last.log===log && last.length===log.length && last.m===s.m) return last.value;
+
+  const fed=new Set();
+  let agreed=false;
+  for(const e of log) {
+    if(e.date==='1月' && e.type==='talk') agreed=true;
+    if(e.type!=='place' || e.place!==1) continue;
+    // A refused invitation also has choice ID 4. Only January's uncle
+    // can have a conversation that month, and it must precede feeding.
+    if(e.date==='1月' && !agreed) return null;
+    fed.add(e.date);
+  }
+  // Breaking a promise during the conversation month resumes the uncle's
+  // feeding. Do not credit the intervening months before a renewed promise.
+  let since=s.m;
+  while(since>1 && a.talks[since+'/1']!==4) since--;
+  let stage=1,clean=0,streak=0,bloomed=false;
+  for(let m=since;m<s.m;m++) {
+    if(stage===6) bloomed=true;
+    if(fed.has(m+'月')) {
+      clean=0;
+      if(++streak>1) stage=Math.max(0,stage-1);
+    } else {
+      streak=0;
+      clean++;
+      stage=Math.min(6,stage+1);
+    }
+  }
+  const value={stage,clean,streak,bloomed,fed:fed.has(s.m+'月')};
+  cache.set(s,{m:s.m,log,length:log.length,value});
+  return value;
+}
+function rested(s) {
+  const r=recovery(s);
+  // The new drop exists just before feedPond logs this placement.
+  return r?.clean>=2 && !r.fed && !s.drops.some(f=>f.p===1);
+}
+module.exports={recovery,rested};
+
+},
 "./pond": function(module, require) {
 "use strict";
+const {recovery}=require('./pond-history');
+const {water}=require('./ecology');
 
 // Logical positions stay in the same 320 × 180 space as the food and touch targets.
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-function fishPosition(j, month) {
+// Resting koi swim in the open water between the lotus beds. A feeding
+// target anywhere in the pond still takes precedence over these bounds.
+function openWater(s) {
+  const stage=recovery(s)?.stage ?? 0;
+  if(stage<4 || water(s)>=2) return null;
+  return {left:stage>=5?67:37,right:stage>=5?259:282,top:137};
+}
+function fishPosition(j, month,channel) {
   const u = (j * .618034 + month * .137) % 1;
-  return [29 + u * 262, 144 + 16 * Math.sin(4.52 * j + month * 2.4)];
+  const wave=Math.sin(4.52 * j + month * 2.4);
+  if(channel) return [channel.left+u*(channel.right-channel.left),151+13*wave];
+  return [29 + u * 262, 144 + 16 * wave];
 }
 
-function swim(a, school, time, food) {
+function swim(a, school, time, food,channel) {
   const phase = a.j * 2.4;
   const t = time * (.017 + (a.j % 5) * .002);
   let x = a.hx, y = a.hy;
@@ -2285,8 +2488,9 @@ function swim(a, school, time, food) {
     x += 49 * Math.sin(t + phase) + 13 * Math.cos(t * 1.75 + phase);
     y += 11 * Math.sin(1.6 * t + phase);
   }
-  let dx = clamp(x, 13, 307) - a.x;
-  let dy = clamp(y, 123, 165) - a.y;
+  const lane=!food && !a.temp && channel;
+  let dx = clamp(x, lane?lane.left:13, lane?lane.right:307) - a.x;
+  let dy = clamp(y, lane?lane.top:123, 165) - a.y;
   const speed = (food || a.temp ? 3.6 + a.j % 4 * .38 : .85 + a.j % 4 * .16)/(1+(a.stage||0)*.35);
   const scale = Math.max(1, Math.hypot(dx,dy) / speed);
   dx /= scale;
@@ -2384,7 +2588,7 @@ function tilapia({g,R,oval},a,time) {
   }
   g.restore();
 }
-module.exports={fishPosition,swim,koi,tilapia};
+module.exports={fishPosition,swim,koi,tilapia,openWater};
 
 },
 "./renderer": function(module, require) {
@@ -2394,6 +2598,9 @@ const summerArt=require('./summer-art');
 const chase=require('./chase');
 const eco=require('./ecology');
 const habitat=require('./habitat');
+const wetland=require('./wetland');
+const lotus=require('./lotus');
+const waterbirds=require('./waterbirds');
 const uncle = require('./uncle');
 
 const scenery = require('./scene');
@@ -2454,12 +2661,14 @@ function renderer(canvas) {
   function draw(state, world, page = state.p, shot=null, drag=null) {
     background(page, state);
     habitat.draw(pen,state,world,page);
+    const shore=page && wetland.frame(state,world.time);
+    if(shore) lotus(pen,shore,world.time,eco.water(state)===0);
     if (page) uncle.draw(pen,world.uncle,state.autumn?.stop[1]);
     if (!page && state.m >= 3) aunt(state.autumn?.stop[0]);
     if (!page) summerArt.park(pen,state,world.time);
     const drops = state.drops.filter(f=>f.p===page);
     const paint = sprites(pen, world.time);
-    if (page) for (const food of drops) drawFood(pen,food);
+    if (page && !shore) for (const food of drops) drawFood(pen,food);
     if (shot) {
       g.save();
       g.globalAlpha=shot.fade;
@@ -2469,6 +2678,7 @@ function renderer(canvas) {
       g.restore();
       chase.draw(pen,paint,shot);
     }
+    if(shore) waterbirds(pen,shore,world.time);
     if (drag?.progress!==undefined) {
       const x=Math.max(2,Math.min(288,Math.round(drag.a.x)-15));
       const y=Math.max(2,Math.round(drag.a.y)-43);
@@ -2498,7 +2708,7 @@ function renderer(canvas) {
       }
     }
     if (page && !state.autumn?.stop[1]) uncle.water(pen,world.uncle);
-    if (!page) for (const food of drops) drawFood(pen,food);
+    if (!page || shore) for (const food of drops) drawFood(pen,food);
   }
   function capture(state, world) {
     return [0, 1].map(page => {
@@ -2708,15 +2918,12 @@ function scenery({
       for (let i = 0; i < 100; i++) R(r(320), 115 + r(65), r(14) + 1, 1, ['#95d6bf','#a0c9a3','#b6b779','#aaa164'][eco.water(s)]);
       for (const x of [13, 31, 276, 295]) {
         const y = 140 + r(34);
-        oval(x, y+1, 12, 4, '#327574');
-        oval(x, y, 12, 4, '#539147');
-        oval(x-1, y-1, 10, 3, '#8ab952');
-        R(x-7,y-3,7,.5,'#cfdf78');
-        for(let j=0;j<4;j++) R(x+j*2,y+j,2+j,1,'#499ca0');
-        if (x===13 || x===276) {
-          for (const k of [-1,1]) oval(x+3*k,y-4,2,2,'#ffabac');
-          oval(x,y-5,2,3,'#fff4e8');
-          oval(x,y-3,2,1,'#ffbf53');
+        // A little floating duckweed. Lotus leaves and flowers grow
+        // separately in the monthly layer, outside this cached backdrop.
+        for(const [dx,dy,w] of [[-6,-1,2],[0,1,3],[6,-2,1.5]]) {
+          oval(x+dx,y+dy+.5,w,1,'#327574');
+          oval(x+dx,y+dy-.5,w,1,'#87b858');
+          R(x+dx-1,y+dy-1,2,.5,'#dce67d');
         }
       }
     } else {
@@ -2781,12 +2988,14 @@ module.exports = scenery;
 'use strict';
 const {FISH}=require('./catalog');
 const {fishLost,oxygenVictims}=require('./losses');
+const {rested}=require('./pond-history');
 
 // Reserve IDs beyond the koi visitor range. The two grey fish come to the
 // surface when the water turns green. They never reuse a koi's identity.
 const tilapia=j=>j===100 || j===101;
 const fishName=j=>tilapia(j)?'吳郭魚':'錦鯉';
-const eutrophic=s=>s.autumn?.empty || s.autumn?.crisis || (s.pondFeedings>=12 && !(s.autumn?.rest[1]>=2));
+const eutrophic=s=>s.autumn?.empty || s.autumn?.crisis ||
+  (s.pondFeedings>=12 && !(s.autumn?.rest[1]>=2) && !rested(s));
 function residents(s) {
   const count=s.koiCount??(4+2*((s.finalResidents||s.h)[FISH]||0));
   const slots=Array.from({length:count},(_,j)=>j);
@@ -3899,6 +4108,7 @@ module.exports={routes,scenes,references,eligible,placed,choose,visit,clue,nest,
 "./uncle": function(module, require) {
 "use strict";
 const eco=require('./ecology');
+const wetland=require('./wetland');
 const {fishLost}=require('./losses');
 
 // The animation is local. Each handful counts once when it lands in the pond.
@@ -3921,6 +4131,8 @@ function arrival(state) {
   if(state.m>=7 || state.autumn?.stop[1]) {
     if(state.autumn.empty || state.autumn.crisis || !living(state).length) return '池面映著阿伯的影子。沒有魚游過來。';
     if(eco.water(state)>=2) return '一片片綠沫漂在岸邊，魚嘴貼著水面一張一合。';
+    const scene=wetland.arrival(state);
+    if(scene) return scene;
     if(state.autumn.rest[1]) return '岸邊長出新葉，水面映著阿伯的帽子。';
     if(state.autumn.stop[1]) return '阿伯兩手空空，靠著欄杆看魚。';
     return '阿伯站在老位子，望著水面。';
@@ -3932,7 +4144,8 @@ function talk(state,world) {
   if(world) world.quiet=world.time+45;
   if(state.autumn?.stop[1]) {
     if(fishLost(state,0) && u.talk++%2===0) return redLine+'阿伯低著頭，望著水面。';
-    return '「今天沒帶飼料。站在這邊看，原來也一下就半小時了。」';
+    const detail=wetland.remark(state) || '站在這邊看，原來也一下就半小時了。';
+    return '「今天沒帶飼料。'+detail+'」';
   }
   if(state.m>=7) {
     if(state.autumn.empty || state.autumn.crisis || !living(state).length) return '「袋子還剩半包。以前哪有吃不完的。」';
@@ -4087,6 +4300,267 @@ function water({R},u) {
   }
 }
 module.exports={create,hit,arrival,reaction,redLine,talk,tick,feed,draw,water};
+
+},
+"./waterbirds": function(module, require) {
+'use strict';
+const ink='#172c3b',ivory='#fffce3',shadow='#23556877';
+
+// Short stepped strokes keep necks, bills and plumes on the pixel grid.
+function stroke({R},x,y,u,v,width,color) {
+  const n=Math.max(1,Math.ceil(Math.max(Math.abs(x-u),Math.abs(y-v))));
+  for(let i=0;i<=n;i++) R(x+(u-x)*i/n,y+(v-y)*i/n,width,width,color);
+}
+function eye({R,oval},x,y,color) {
+  oval(x,y,1.5,1.5,ink);
+  oval(x,y,1,1,color);
+  R(x,y-.5,1.5,1.5,ink);R(x-.5,y-.5,.5,.5,ivory);
+}
+function ripple({R,oval},t,r) {
+  oval(0,0,r-1,1.5,shadow);
+  const d=(t%28)/7;
+  for(const k of [-1,1]) {
+    R(k*(r+d)-3,.5,6,.5,'#fffcd8');
+    R(k*(r+d+2)-2,1.5,5,.5,'#8ddfe4');
+  }
+  R(-r*.5+d,2,r,.5,'#c6fff2');
+}
+function grey(p,t) {
+  const {R,oval}=p;
+  ripple(p,t,13);
+  // Yellow shins, a thin white S-neck, slate flight feathers and a crest.
+  for(const d of [-1,1]) {
+    stroke(p,d*3,-17,d*4,-10,2,'#5e5842');
+    stroke(p,d*4,-9,d*5-2,-1,1.5,'#a0793e');
+    R(d*4,-9,.5,8,'#ffd373');
+  }
+  oval(1,-20,13,7,'#354858');
+  oval(-1,-21,12,7,'#c7d8d6');
+  oval(-8,-21,6,7,ivory);
+  for(let i=0;i<10;i++) {
+    const x=-6+i;
+    stroke(p,x,-23,x+13,-16,2,i<5?'#233949':'#496076');
+  }
+  oval(3,-23,11,5,'#778ea1');
+  oval(2,-24,9,4,'#9aafbc');
+  for(let i=0;i<3;i++) stroke(p,1+i*2,-26+i*1.5,10+i*2,-22+i*1.5,1,'#cbd4d1');
+  const nod=Math.sin(t*.058)*1.5;
+  for(let j=0;j<22;j++) {
+    const u=j/21;
+    const x=-11-3*Math.sin(u*6)-u*(4+nod);
+    const w=6-2*u;
+    R(x-2,-22-j,w+1,2,'#394954');
+    R(x-1.5,-22-j,w,2,'#c4d2d4');
+    R(x-.5,-22-j,w-2,2,ivory);
+    if(j%5<2 && j<14) R(x-1,-22-j,1,2,'#425063');
+  }
+  const x=-15-nod;
+  oval(x,-43,6.5,4,'#516272');
+  oval(x,-43,6,3.5,ivory);
+  stroke(p,x-1,-45,x+6,-46,1.5,ink);
+  stroke(p,x+5,-46,x+12,-43,1,ink);
+  stroke(p,x+6,-44,x+10,-41,.5,ink);
+  for(let i=0;i<13;i++) {
+    R(x-5-i,-44+i*.15,1,4-i*.25,'#a45a31');
+    R(x-5-i,-44+i*.15,1,2-i*.1,'#ffb842');
+  }
+  eye(p,x-3,-43.5,'#ffce39');
+}
+function king(p,t,b) {
+  const {R,oval,g}=p;
+  if(b.dive) {
+    g.rotate((b.returning?-1:1)*Math.min(1,b.dive*4)*.83);
+    const lift=6+Math.sin(t*1.8)*5;
+    stroke(p,-4,-8,-14,-9-lift,4,'#194977');
+    stroke(p,-4,-8,-12,-9-lift,2,'#24c2cd');
+  }
+  R(-4,-2,2,3,'#b64b28');R(0,-2,2,3,'#b64b28');
+  stroke(p,-5,-6,-11,-3,3,'#15416c');
+  stroke(p,-5,-6,-11,-4,1,'#0ab1d7');
+  oval(-2,-7,6,6,'#163957');
+  oval(0,-7,5,5,'#ef792f');oval(2,-6,2,3,'#ffb436');
+  oval(-4,-8,4,4,'#0475a4');
+  stroke(p,-4,-11,-9,-5,1.5,'#20d9dd');
+  R(-6,-8,2,1,'#7df2e1');R(-4,-6,1,1,'#4cdddc');
+  oval(1,-14,6.5,5,ink);oval(1,-15,6,4,'#12567e');
+  for(let i=0;i<4;i++) R(-3+i*2,-17-(i%2),1.5,1,'#62f1df');
+  R(-5,-14,11,2,'#098bab');R(-4,-12,4,3,ivory);
+  R(0,-13,4,3,'#fb822b');R(3,-10,3,2,ivory);
+  R(5,-14,7,2,ink);R(11,-13.5,5,1,ink);
+  R(5,-12,6,.5,'#db6c34');eye(p,3,-14,'#78e6db');
+}
+function grebe(p,t,b) {
+  const {R,oval,g}=p;
+  ripple(p,t,b.dip?13:10);
+  if(b.dip===1) {
+    for(let i=0;i<3;i++) R((t+i*3)%11-4,-(t+i*5)%6,1.5,1.5,'#d9fbde');
+    return;
+  }
+  g.translate(0,3*b.dip);
+  oval(-1,-3,9,3.5,'#473737');oval(-2,-3,7,3,'#775343');
+  oval(-3,-4,5,2,'#a4704d');R(-8,-4,5,1,'#d6ac72');
+  R(-10,-1,15,1,'#dccaa0');
+  g.translate(5,-5+Math.sin(t*.17)*.5);
+  g.rotate(b.dip*1.7);
+  oval(-1,-2,4,4,'#98442a');
+  oval(0,-6,4.5,4.5,'#322b30');oval(0,-4,4,3,'#ad5228');
+  R(3,-6,5,2,ink);R(7,-6,2,1,ink);
+  R(3,-6,2,2,'#fff280');
+  R(1,-8,2,2,ink);R(1,-8,1,1,'#ffca65');
+}
+function hen(p,t) {
+  const {R,oval}=p;
+  ripple(p,t+5,14);
+  const tail=-9+Math.sin(t*.14)*1.5;
+  stroke(p,-9,-7,-13,tail,4,ink);
+  stroke(p,-9,-5,-12,tail+3,2,ivory);
+  oval(-1,-5,11,5.5,ink);
+  oval(-3,-6,8,4,'#56453c');oval(-3,-7,6,2,'#745644');
+  stroke(p,-9,-5,-3,-3,1.5,ivory);R(-3,-4,5,1,ivory);
+  oval(6,-8,5,6,'#293942');
+  const h=-14+Math.sin(t*.16);
+  oval(7,h,5,5,ink);
+  R(10,h-4,3,6,'#d42f2d');
+  R(11,h,5,2,'#ff3629');R(15,h,3,1.5,'#ffe353');
+  R(10,h-4,2,1,'#ff7a42');eye(p,7,h-1,'#fc503c');
+}
+function night(p,t) {
+  const {R,oval}=p;
+  for(const d of [-1,1]) {
+    R(d*3,-9,1.5,8,'#bc8032');R(d*3,-7,1,6,'#ffe084');
+    R(d*3-3,-1,5,1,'#b47733');
+  }
+  oval(1,-14,12,9,'#445a64');
+  oval(-2,-14,10,8,'#ece3ca');
+  stroke(p,3,-15,14,-9,3,ink);
+  oval(5,-15,8,6,'#899eae');
+  oval(4,-17,7,4,'#b8c6cc');
+  oval(4,-21,8,3,'#223748');
+  const h=-22+Math.sin(t*.061)*.5;
+  oval(-6,h,8,7,ivory);
+  oval(-5,h-3,8,4,ink);
+  stroke(p,0,h-5,8,h-5,1,ivory);stroke(p,8,h-5,15,h-2,1,ivory);
+  stroke(p,1,h-4,11,h-2,.5,'#d6e5da');
+  for(let i=0;i<10;i++) R(-12-i,h-1+i*.28,1,4-i*.3,ink);
+  eye(p,-9,h,'#fa4927');
+}
+const sprites={grey,king,grebe,hen,night};
+function draw(p,f,t) {
+  for(const b of f.birds) {
+    if(b.id==='king' && t%156>=120 && t%156<140) {
+      p.scaled(72,133,1,pen=>ripple(pen,t%156-120,7));
+    }
+    p.scaled(b.x,b.y,1,pen=>{
+      if(b.left || b.returning) pen.g.scale(-1,1);
+      sprites[b.id](pen,t,b);
+    });
+  }
+}
+module.exports=draw;
+
+},
+"./wetland": function(module, require) {
+'use strict';
+const {water}=require('./ecology');
+const {recovery}=require('./pond-history');
+const journal=require('./journal');
+
+// Visitors are observed at a distance. Keep them out of the resident slots,
+// feeding queues and death ledger. Both drawing and taps use this pose.
+const notes={
+  grey:'蒼鷺站了好久。水裡的倒影晃了好幾次，牠才抬起一隻腳。',
+  king:'翠鳥把頭偏向水面。才一眨眼，那抹藍就從枝頭掠了下來。',
+  grebe:'小鸊鵜潛進水裡。你還在看那圈波紋，牠已經從旁邊探出頭來。',
+  hen:'紅冠水雞從荷葉邊游過，尾巴一翹，露出一小片白。',
+  night:'夜鷺縮著脖子，站在石頭上。那雙紅眼睛一直盯著水面。',
+  leaf:'荷葉攤開了。水珠在葉面滾了一圈，停在正中央。',
+  bud:'荷葉中間冒出一支花苞，尖尖的地方透著粉紅色。',
+  flower:'荷花開了。阿伯把帽子往後推，蹲下來看花心裡的小蟲。',
+  pod:'花瓣落盡了，蓮蓬裡留下幾顆圓圓的蓮子。'
+};
+// The same leaf positions are used for the drawing and the observation area.
+// Each tuple is x, waterline, radius and the first stage at which it grows.
+const beds=[
+  [14,153,9,3],[305,146,9,3],[32,155,11,4],[288,153,13,4],
+  [8,163,13,5],[311,160,13,5],[52,162,10,5],[269,161,12,6],[33,166,12,6]
+];
+function frame(s,t=0) {
+  const r=recovery(s);
+  if(!r?.stage || water(s)>=2) return null;
+  const {stage}=r;
+  const winter=s.m<=3 || s.m>=11;
+  const lotus=stage<3 ? null : s.m>=9 && stage>=5 && r.bloomed ? 'pod' :
+    stage===6 ? 'flower' : stage===5 ? 'bud' : 'leaf';
+  const birds=[];
+  if(stage>=2 && winter) birds.push({id:'grey',x:stage>=5?261:238,y:118,w:21,h:49});
+  if(stage>=3) {
+    const phase=t%156;
+    const dive=phase<112 || phase>=134 ? 0 : phase<120 ? (phase-112)/8 : (134-phase)/14;
+    birds.push({id:'king',x:51+21*dive,y:91+40*dive,w:14,h:19,dive,returning:phase>=120 && phase<134});
+  }
+  if(stage>=4) {
+    const phase=t%184,angle=t*.023;
+    const dip=phase>118 && phase<140 ? Math.min(1,(phase-118)/5,(140-phase)/5) : 0;
+    birds.push({id:'grebe',x:126+24*Math.sin(angle),y:126+1.5*Math.sin(angle*2),w:14,h:16,left:Math.cos(angle)<0,dip});
+  }
+  if(stage>=5) {
+    const angle=t*.017;
+    birds.push({id:'hen',x:winter?221+8*Math.cos(angle):235+23*Math.cos(angle),y:126+1.5*Math.sin(angle*2),w:16,h:21,left:Math.sin(angle)>=0});
+  }
+  if(stage>=6) birds.push({id:'night',x:179,y:113,w:17,h:30});
+  const plants=[];
+  if(stage>=5) {
+    plants.push({id:lotus,x:23,y:133},{id:lotus,x:295,y:131});
+    plants.push({id:lotus==='flower'?'bud':lotus,x:49,y:145});
+  }
+  const leaves=beds.filter(b=>b[3]<=stage);
+  return {stage,winter,lotus,birds,plants,leaves};
+}
+function hit(s,t,x,y) {
+  if(!s.p) return null;
+  const f=frame(s,t);
+  if(!f) return null;
+  const bird=f.birds.find(b=>{
+    const bill=b.id==='grey' && y<b.y-32 ? 34 : b.w;
+    return x>=b.x-bill && x<=b.x+b.w && y>=b.y-b.h && y<=b.y+3 && b.dip!==1;
+  });
+  if(bird) return bird.id;
+  const plant=f.plants.find(p=>Math.abs(p.x-x)<=11 && Math.abs(p.y-y)<=10);
+  if(plant) return plant.id;
+  return f.leaves.some(([u,v,r])=>Math.abs(u-x)<=r && Math.abs(v-y)<=6) ? 'leaf' : null;
+}
+function observe(s,id) {
+  const line=notes[id];
+  if(!s.journal?.some(e=>e.type==='pond' && e.date===s.m+'月' && e.id===id)) {
+    journal.add(s,'pond',{id,line});
+  }
+  return line;
+}
+function arrival(s) {
+  const f=frame(s);
+  if(!f) return '';
+  if(f.winter && s.m>=11 && f.stage>=2) return '淺灘上又有了那道長長的影子。阿伯朝你比了個「噓」。';
+  if(f.lotus==='pod') return '風吹過乾了的荷葉，蓮蓬跟著晃了一下。';
+  return ['','阿伯兩手空空，指著岸邊剛探出頭的嫩芽。',
+    f.winter?'淺灘多了一雙長腿。阿伯放輕腳步，朝你招了招手。':'水邊的草長高了，風一吹，整排跟著彎下腰。',
+    '左邊的樹枝閃過一抹藍。水面浮著幾片小圓葉。',
+    '水裡有個毛茸茸的小腦袋。咦，怎麼又不見了？',
+    '荷葉間冒出一點粉紅。旁邊游過一隻額頭紅紅的鳥。',
+    '荷花開了。阿伯輕聲說：「那塊石頭上，今天多了一個伴。」'][f.stage];
+}
+function remark(s) {
+  const f=frame(s);
+  if(!f) return '';
+  if(f.winter && s.m>=11 && f.stage>=2) return s.m===12 ?
+    '明年第一天，我還在這裡等你喔。' : '那個長腳的，你說，會不會是上次那一隻？';
+  if(f.lotus==='pod') return '上次我們一起看的那朵，現在結籽了。';
+  return ['','',f.winter?'我來的時候牠就站在那裡了。你看，還是那隻腳。':'',
+    '你看那根樹枝。等一下，牠還會飛回來。',
+    '我在跟牠比憋氣。唉，又輸了。',
+    '你猜哪朵會先開？我猜左邊那朵。',
+    '兩邊都開了。你要是早一點來，還看得到花瓣上的露水。'][f.stage];
+}
+module.exports={frame,hit,observe,arrival,remark};
 
 }
   };
