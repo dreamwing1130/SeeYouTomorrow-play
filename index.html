@@ -1404,10 +1404,13 @@ function spawn(state) {
   };
 }
 function attract(state, world) {
-  if(state.autumn?.empty || state.autumn?.crisis) return;
+  if(state.autumn?.empty) return;
   for (const food of state.drops) {
     if (food.n <= 1) continue;
     food.age = (food.age || 0) + 1;
+    // Residents still need the reaction timer during the December crisis.
+    // Only new arrivals stop until the final settlement.
+    if (state.autumn?.crisis) continue;
     if (food.p && eco.water(state)>=2) continue;
     if (food.age > lifetime || (!food.p && world.time < world.flee)) continue;
     // All piles on one page share a cooldown, even when placed together.
@@ -1465,6 +1468,8 @@ function tick(state, world, focused=null, action=null) {
   const ground=lifted ? {...world,animals:animals.filter(a=>a!==focused)} : world;
   const bystanders = ground.animals.filter(a => !a.p && (a===focused || !state.drops.some(f => accepts(a,f,state.seed)))).map(footprint);
   const used = [];
+  // One bite per serving per feeding tick. This guard is not save data.
+  const served = time % 10 === 0 ? new Set() : null;
   for (const a of animals) {
     if (a===focused) continue;
     a.eat = false;
@@ -1535,8 +1540,8 @@ function tick(state, world, focused=null, action=null) {
     }
     a.moving = false;
     a.eat = true;
-    if (time % 10 === 0 && food.last !== time) {
-      food.last = time;
+    if (served && !served.has(food)) {
+      served.add(food);
       eco.eat(state,a,food);
       if (a.stage<2) meal(state,a,food);
       bite(state, food, a.i);
