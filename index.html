@@ -125,6 +125,8 @@ dialog img {
 .ending ol { padding-left:1.4em; margin:8px 0 0; }
 .ending li,.ending details p { margin:6px 0; font-size: .91em; }
 .ending small { color:#546352; }
+.ending aside { border-top:1px dashed #bd9868; padding-top:14px; margin:14px 0 0; color:#465949; font-size:.91em; }
+.ending aside p { margin:8px 0; }
 .ending details { border-top:1px dashed #bd9868; margin:14px 0; }
 .ending summary { font-weight:bold; cursor:pointer; padding:12px 0; }
 .ending a { display:block; color:#1a6358; padding:8px 0; }
@@ -445,7 +447,7 @@ module.exports={
   friendly:a=>a.i===WHITE,
   petted:who=>'你摸了摸'+who+'的頭。手才停下來，牠又往上頂了一下。',
   acute:food=>food.i===3,
-  warning:who=>who+'吞下了水果裡的葡萄。葡萄可能讓狗急性腎損傷，現實中請立即聯絡獸醫。'
+  acuteLine:who=>who+'吞下了水果裡的葡萄。'
 };
 
 },
@@ -1948,14 +1950,24 @@ function dialogs(doc,host) {
     slide.onclick=step;
     timer=setTimeout(step,2400);
   }
+  function afterword(state) {
+    const notes=element('aside');
+    notes.append(element('h3','故事之外'),
+      element('p','故事中的疾病與全滅是極端情境，現實中的餵食後果不會依固定月份發生。'),
+      element('p','死因依照這輪遊戲的規則判定。現實中的動物可能一次誤食就受害，無法用次數判斷是否安全。'));
+    // Older saves may only have the cause of death.
+    if(Object.values(state.acute || {}).some(Boolean) || Object.values(state.deceased || {}).includes('acute')) {
+      notes.append(element('p','葡萄可能造成狗狗急性腎損傷。若狗狗誤食葡萄，請立即聯絡獸醫。'));
+    }
+    return notes;
+  }
   function ending(state,restart) {
     const {losses,choices}=journal.report(state);
     const page=element('article');
     page.className='ending';
     const [title,line]=autumn.ending(state);
     page.append(element('h2',title),element('p',line),
-      element('p',autumn.people.map((n,i)=>n+(state.autumn.stop[i]?'收起了袋子':'仍帶著袋子')).join('　')),
-      element('p','故事中的疾病與全滅是極端情境，現實中的餵食後果不會依固定月份發生。'));
+      element('p',autumn.people.map((n,i)=>n+(state.autumn.stop[i]?'收起了袋子':'仍帶著袋子')).join('　')));
     if(state.care.animals.length){
       page.append(element('h3','牠們的去處'));
       for(const a of state.care.animals){
@@ -1982,7 +1994,7 @@ function dialogs(doc,host) {
       for(const line of choices) history.append(element('p',line));
       page.append(history);
     }
-    page.append(element('small','死因依照這輪遊戲的規則判定。現實中的動物可能一次誤食就受害，無法用次數判斷是否安全。'));
+    page.append(afterword(state));
     show(page,button('再玩一次',restart));
     dialog.scrollTop=0;
   }
@@ -4254,7 +4266,7 @@ function feeding({
   food
 }) {
   const name = residents.name(animal);
-  if(eco.isAcute(animal,food)) return forAnimal(animal).warning(name);
+  if(eco.isAcute(animal,food)) return forAnimal(animal).acuteLine(name);
   const line=name + '吃了一口' + (food.spoiled ? dropLabel(food.i) : foods[food.i].name) + '。';
   return line+eco.observe(animal);
 }
