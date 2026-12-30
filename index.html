@@ -223,7 +223,7 @@ header { padding-block:6px; }
   margin:0 16px 1px 6px;
   box-shadow:0 -9px 0 -4px #ffd585,0 9px 0 -4px #ffd585,9px 0 0 -4px #ffd585,-9px 0 0 -4px #ffd585;
 }
-#skip,#offer {
+#skip,#enterPark {
   border-radius:0;
   box-shadow:none;
   background:transparent;
@@ -233,14 +233,14 @@ header { padding-block:6px; }
   touch-action:manipulation;
 }
 #skip { min-height:44px; font-weight:400; color:#cfdeca; font-size:.88em; }
-#offer { display:block; position:relative; width:100%; overflow:hidden; }
-#offer:disabled { opacity:1; }
-#offer:disabled canvas { cursor:default; }
-#offer:hover { filter:none; }
+#enterPark { display:block; position:relative; width:100%; overflow:hidden; }
+#enterPark:disabled { opacity:1; }
+#enterPark:disabled canvas { cursor:default; }
+#enterPark:hover { filter:none; }
 #prompt {
   position:absolute;
   left:50%;
-  top:36%;
+  top:74%;
   transform:translate(-50%,-50%);
   padding:.55em .95em;
   font-size:clamp(13px,2.4vw,20px);
@@ -291,10 +291,10 @@ header { padding-block:6px; }
       <span><i aria-hidden="true"></i>序章　／　一月，晴</span>
       <button id="skip" type="button">略過序章</button>
     </div>
-    <button id="offer" type="button" aria-label="丟一塊吐司邊">
+    <button id="enterPark" type="button" aria-label="走進公園">
       <canvas id="dawn" width="640" height="360" aria-hidden="true"></canvas>
       <span id="openingTitle" hidden>明天見</span>
-      <span id="prompt">輕點畫面，丟一塊吐司邊</span>
+      <span id="prompt">走進公園</span>
     </button>
     <p id="narration" aria-live="polite"></p>
   </article>
@@ -1530,6 +1530,89 @@ module.exports={
 };
 
 },
+"./aunt-art": function(module, require) {
+'use strict';
+const {arc}=require('./animals/motion');
+
+// Anchor the handful to the hand at full extension. Scatter it in an arc
+// toward the same coordinates the animals will approach.
+function scatter({R,oval},{stretch,flight,i,x,y}) {
+  const skin='#ffc699',pink='#bc4863';
+  const handX=106+Math.round(stretch*24), handY=90-Math.round(stretch*15);
+  R(97,89,12,10,'#915137');
+  R(98,90,10,8,'#d9954f');
+  R(96,88,14,2,'#ffe1a0');
+  R(98,88,10,1,'#784631');
+  R(94,90,6,4,skin);
+  if(i===0) R(100,92,6,3,'#fff1bc');
+  else for(const [dx,dy] of [[0,1],[3,0],[4,3]]) R(100+dx,92+dy,2,2,'#72422c');
+  const ex=115+Math.round(stretch*5),ey=89-Math.round(stretch*6);
+  for(let n=0;n<=12;n++) {
+    const u=n/12;
+    R(Math.round(111+(ex-111)*u),Math.round(81+(ey-81)*u),5,5,pink);
+    R(Math.round(ex+(handX-ex)*u),Math.round(ey+(handY-ey)*u),4,4,skin);
+  }
+  oval(handX+2,handY+2,3,2,skin);
+  if(flight<0 && stretch>0) R(handX+1,handY-1,4,2,i?'#723926':'#fff1bc');
+  if(flight<0 || flight>=1) return;
+  for(let j=0;j<5;j++) {
+    const u=Math.max(0,(flight-j*.05)/(1-j*.05));
+    const px=Math.round(132+(x-132+(j-2)*4)*u);
+    const py=Math.round(77+(y-77-j%3*3)*u-arc(u)*(26+j*3));
+    R(px,py,i?3:5,3,i?'#723926':'#b57235');
+    R(px,py,i?2:4,i?1:2,i?'#d88b49':'#fff1bc');
+  }
+}
+module.exports=scatter;
+
+},
+"./aunt": function(module, require) {
+'use strict';
+// Like the pond, only the visible park advances. The handful is local to
+// this visit. Persist its sequence and actual meals, never a player deposit.
+const interval=210, landing=50;
+function create() {
+  return {frame:0,pile:null};
+}
+function hit(x,y) {
+  return x>=76 && x<=122 && y>=53 && y<=111;
+}
+function inactive(s) {
+  return !!(s.done || s.autumn?.stop[0] || s.autumn?.empty || s.autumn?.crisis);
+}
+function next(s) {
+  const n=s.auntFeedings||0;
+  return {i:n%2,x:[156,183,137,170][n%4],y:[146,142,151,157][n%4]};
+}
+function tick(s,u) {
+  if(inactive(s)) {
+    u.frame=0;
+    u.pile=null;
+    return;
+  }
+  if(s.p) return;
+  u.frame=(u.frame+1)%interval;
+  if(u.frame===landing) {
+    const target=next(s);
+    s.auntFeedings=(s.auntFeedings||0)+1;
+    u.pile={...target,p:0,n:5,age:0,source:'aunt',serial:-s.auntFeedings};
+  }
+  if(u.pile && (u.pile.n<=1 || u.pile.age>=100)) u.pile=null;
+  return u.pile;
+}
+// The same hand and flight path are used for the opening and normal play.
+// Time is in frames relative to landing.
+function pose(target,t) {
+  const stretch=Math.max(0,Math.min(1,(t+18)/7,(6-t)/11));
+  return {...target,stretch,flight:(t+11)/11};
+}
+function current(s,u) {
+  if(inactive(s)) return null;
+  return pose(u.pile ?? next(s),u.frame-landing);
+}
+module.exports={create,hit,tick,current,pose,inactive};
+
+},
 "./autumn": function(module, require) {
 'use strict';
 const {water}=require('./ecology');
@@ -2248,7 +2331,7 @@ function dialogs(doc,host) {
         rows.push(row);
       }
     }
-    if (!rows.length) rows.push(element('p','手邊沒有食物了。可以到「購買」補充。'));
+    if (!rows.length) rows.push(element('p','手邊沒有食物了。'));
     if (shop) rows.push(element('small','每月有 '+allowance+' 元和一份吐司邊。'));
     if(shop && care.bill(state).count) rows.push(summerUI.ledger(state));
     show(title,...rows);
@@ -2493,7 +2576,7 @@ function eat(s,a,f) {
   const risk=acute?'acute':f.spoiled?'spoiled':forAnimal(a).diet.risk[f.i]?'diet':null;
   // Only new spoiled servings carry the extra point. Never rescore old saves.
   const harm=f.spoiled?2:1;
-  journal.foodEvent(s,'eat',f,{who,risk,...(f.spoiled?{harm}:{})});
+  journal.foodEvent(s,f.source==='aunt'?'auntMeal':'eat',f,{who,risk,...(f.spoiled?{harm}:{})});
   if (!risk) return;
   if (acute) (s.acute ??= {})[who]=true;
   addHarm(s,a,harm);
@@ -2683,6 +2766,7 @@ const {attract,lifetime}=require('./swarm');
 const residents=require('./residents');
 const summer=require('./summer');
 const uncle = require('./uncle');
+const aunt = require('./aunt');
 
 const {FISH}=require('./catalog');
 const {bite}=require('./state');
@@ -2721,6 +2805,7 @@ function spawn(state) {
     channel,
     patches:require('./habitat').patches(state),
     uncle: uncle.create(),
+    aunt: aunt.create(),
     due: {},
     time: 0,
     flee: 0
@@ -2735,7 +2820,9 @@ function tick(state, world, focused=null, action=null) {
   world.time++;
   const events = [];
   if (state.done) return events;
-  attract(state,world,animal);
+  const pile=aunt.tick(state,world.aunt);
+  const servings=pile ? [...state.drops,pile] : state.drops;
+  attract(state,world,animal,servings);
   uncle.tick(state,world.uncle);
   if(!state.autumn?.empty && !state.autumn?.crisis && school.eutrophic(state) && !world.surface) {
     world.surface=true;
@@ -2752,14 +2839,14 @@ function tick(state, world, focused=null, action=null) {
   // A carried animal leaves the ground, but still belongs to this flock.
   const lifted=focused && action==='hug' && acceptsTouch(state,focused,action);
   const ground=lifted ? {...world,animals:animals.filter(a=>a!==focused)} : world;
-  const bystanders = ground.animals.filter(a => !a.p && (a===focused || !state.drops.some(f => accepts(a,f,state.seed)))).map(footprint);
+  const bystanders = ground.animals.filter(a => !a.p && (a===focused || !servings.some(f => accepts(a,f,state.seed)))).map(footprint);
   const used = [];
   // Services live for one tick only. All animals see the same food reservations.
   const frame={
     state,world,time,stride,swim,uncleFeed:uncle.feed,
     roam:a=>roam(a,ground),
     landing:(a,food)=>landing(a,food,used,bystanders),
-    foodFor:a=>state.drops.filter(f=>accepts(a,f,state.seed))
+    foodFor:a=>servings.filter(f=>accepts(a,f,state.seed))
       .sort((u,v)=>eco.priority(a,u)-eco.priority(a,v))[0]
   };
   // One bite per serving per feeding tick. This guard is not save data.
@@ -2778,8 +2865,14 @@ function tick(state, world, focused=null, action=null) {
     if (served && !served.has(food)) {
       served.add(food);
       eco.eat(state,a,food);
-      if (a.stage<2) meal(state,a,food);
-      bite(state, food, a.i);
+      if(food.source==='aunt') {
+        // Diet still applies. Only the player's meals build bonds and
+        // increase next month's regular population.
+        food.n--;
+      } else {
+        if (a.stage<2) meal(state,a,food);
+        bite(state, food, a.i);
+      }
       events.push({
         animal: a,
         food
@@ -3127,6 +3220,7 @@ const {remaining,discard,labels,dropLabel}=require('./freshness');
 const uncle=require('./uncle');
 const wetland=require('./wetland');
 const contact=require('./contact');
+const aunt=require('./aunt');
 const {meetingKey}=require('./residents');
 const journal=require('./journal');
 const story=require('./story');
@@ -3135,7 +3229,7 @@ const story=require('./story');
 module.exports=function interactions(game,{ui,view,update,end}) {
   const {state}=game;
   function placementHint() {
-    return '點草地或池水放下'+game.selected.name+'，點天空取消。';
+    return '手裡拿著'+game.selected.name+'。點天空可以收起來。';
   }
   function turn() {
     require('./pursuit').stop(game.world);
@@ -3148,7 +3242,7 @@ module.exports=function interactions(game,{ui,view,update,end}) {
     if (state.done) return end();
     ui.inventory(state, shop, (id,spoiled=false) => {
       if (shop) {
-        if (purchase(state, id)) update(foods[id].name + '已買好，點「餵食」就能使用。');
+        if (purchase(state, id)) update(foods[id].name + '已買好。');
         inventory(true);
       } else {
         game.selected = {id,spoiled,name:spoiled ? labels[id] : foods[id].name};
@@ -3182,7 +3276,7 @@ module.exports=function interactions(game,{ui,view,update,end}) {
         return update('已取消餵食，食物還留著。');
       }
       const losses=state.lostFish||0;
-      if (!placeFood(state, game.selected.id, x, y, game.selected.spoiled)) return update('請放在畫面下方的草地或池水中央。');
+      if (!placeFood(state, game.selected.id, x, y, game.selected.spoiled)) return update(placementHint());
       if (!remaining(state,game.selected)) game.selected=null;
       const reaction=require('./autumn').breakPromise(state,state.p);
       if(reaction) return update(reaction);
@@ -3191,7 +3285,7 @@ module.exports=function interactions(game,{ui,view,update,end}) {
         world.quiet=world.time+45;
         return update(uncle.reaction(state));
       }
-      if (game.selected) return update('可以繼續放下'+game.selected.name+'，點天空取消。');
+      if (game.selected) return update(placementHint());
       return update('食物放好了。點剩下的食物可以清理。');
     }
     const at=foodAt(x,y);
@@ -3201,7 +3295,7 @@ module.exports=function interactions(game,{ui,view,update,end}) {
       if (removed.spoiled) return update('清理了'+dropLabel(removed.i)+'。');
       return update('把剩下的食物清乾淨了。');
     }
-    if(state.p ? uncle.hit(x,y) : state.m>=7 && x>=76 && x<=122 && y>=53 && y<=111) {
+    if(state.p ? uncle.hit(x,y) : state.m>=7 && aunt.hit(x,y)) {
       return ui.conversation(state,state.p,world,text=>{
         world.quiet=world.time+60;
         update(text);
@@ -3315,7 +3409,7 @@ function report(s) {
   for(const e of events){
     if(e.type==='place'){
       portions.set(e.serial,e);
-    } else if(e.type==='eat' || e.type==='injury'){
+    } else if(e.type==='eat' || e.type==='auntMeal' || e.type==='injury'){
       if(!history.has(e.who)) history.set(e.who,[]);
       history.get(e.who).push(e);
     } else if(e.type==='water'){
@@ -3352,7 +3446,8 @@ function report(s) {
         const placed=portions.get(e.serial);
         const earlier=placed && placed.date!==e.date ? '（'+placed.date+'放下）':'';
         const risk=e.risk==='acute'?'裡面有葡萄':e.risk==='spoiled'?'吃下時已變質':'不適合這種動物';
-        return e.date+' · '+location(e)+'　吃了'+foodName(e)+earlier+'，'+risk+'。';
+        const source=e.type==='auntMeal'?'阿姨撒的':'';
+        return e.date+' · '+location(e)+'　吃了'+source+foodName(e)+earlier+'，'+risk+'。';
       });
     }
     if(!d.date || !lines.length || (d.cause==='repeat' && points<3))
@@ -3591,19 +3686,20 @@ function mount(doc, host) {
     if (state.done || doc.hidden || ui.paused()) return;
     const {world}=game;
     const press=pressing();
-    const before=state.pondFeedings;
+    const before=state.pondFeedings, parkBefore=state.auntFeedings;
     const events = tick(state, world, press?.a, press?.action);
     const uncleFed=state.pondFeedings!==before;
-    const urgent=events.find(e=>isAcute(e.animal,e.food));
+    const playerMeals=events.filter(e=>e.food.source!=='aunt');
+    const urgent=playerMeals.find(e=>isAcute(e.animal,e.food));
     if (urgent || (uncleFed && eutrophic(state))) {
       update(urgent ? story.feeding(urgent) : uncle.reaction(state));
       world.quiet=world.time+45;
     } else if (world.eventLine) {
       update(world.eventLine);
       world.quiet=world.time+32;
-    } else if (events.length && world.time >= (world.quiet ?? 0)) {
-      update(story.feeding(events.at(-1)));
-    } else if (events.length || uncleFed) {
+    } else if (playerMeals.length && world.time >= (world.quiet ?? 0)) {
+      update(story.feeding(playerMeals.at(-1)));
+    } else if (events.length || uncleFed || parkBefore!==state.auntFeedings) {
       store.save(state);
     }
     view.draw(state, world, state.p, null, press?.drag);
@@ -3846,6 +3942,7 @@ const {CAT,SPARROW,PIGEON,SQUIRREL}=require('./catalog');
 const scenery=require('./scene');
 const sprites=require('./sprites');
 const drawFood=require('./food-art');
+const aunt=require('./aunt');
 
 // A separate cast keeps the opening and its replays out of the feeding log.
 const arrivals=[
@@ -3889,65 +3986,11 @@ function cast(time,idle) {
   }
   return actors.sort((a,b)=>a.y-b.y);
 }
-function breakfast({R,oval},time,idle) {
-  const lift=ease(unit(time,0,190));
-  const back=ease(unit(time,220,450));
-  if(back<1) {
-    const x=233-7*lift+110*back,y=115-10*lift+78*back+Math.round(1.2*Math.sin(idle*.003));
-    // Pinch a long strip of crust between finger and thumb.
-    const skin='#ffce99',shade='#d8835a',edge='#804436';
-    // Span between the fingers and wrist. All coordinates are pixel steps.
-    function shape(points,color) {
-      const ys=points.map(v=>v[1]);
-      for(let row=Math.min(...ys);row<Math.max(...ys);row++) {
-        const xs=[];
-        for(let j=0;j<points.length;j++) {
-          const [a,b]=points[j], [c,d]=points[(j+1)%points.length];
-          if((b>row)!==(d>row)) xs.push(Math.round(a+(c-a)*(row-b)/(d-b)));
-        }
-        xs.sort((a,b)=>a-b);
-        for(let j=0;j<xs.length;j+=2) R(x+xs[j],y+row,xs[j+1]-xs[j],1,color);
-      }
-    }
-    shape([[-7,-5],[-3,-10],[11,-10],[23,-5],[31,-4],[38,0],[49,11],[58,17],[98,52],[98,91],[66,91],[32,43],[14,35],[1,25],[-5,13]],edge);
-    shape([[-5,-5],[-2,-8],[11,-8],[22,-3],[31,-2],[37,1],[47,12],[56,18],[80,39],[49,64],[33,42],[14,33],[3,24],[-3,11]],shade);
-    shape([[-4,-5],[-1,-8],[11,-8],[22,-3],[31,-2],[37,1],[47,12],[56,18],[73,31],[50,54],[37,39],[19,31],[7,20]],skin);
-    shape([[29,44],[55,16],[99,51],[99,92],[65,92]],edge);
-    shape([[32,44],[55,19],[96,52],[96,90],[66,90]],'#275754');
-    shape([[40,44],[56,21],[96,53],[96,83],[80,90]],'#408e85');
-    shape([[32,44],[55,19],[59,22],[36,48]],'#fff2bf');
-    shape([[36,48],[59,22],[60,24],[37,50]],'#cd905b');
-    for(let i=0;i<3;i++) {
-      const u=x+6+i*9,v=y-4+i*3;
-      R(u,v,10,17,edge);
-      R(u+2,v-2,6,21,edge);
-      R(u+1,v,8,16,shade);
-      R(u+2,v-1,6,14,skin);
-      R(u+2,v+3,4,2,'#ffe4bd');
-    }
-    if(time<165) {
-      for(let k=0;k<34;k++){
-        const row=y-11+Math.floor(k*.26);
-        R(x-25+k,row,1,13,edge);
-        if(k>0 && k<33)R(x-25+k,row+1,1,11,'#d77b31');
-        if(k>1 && k<32)R(x-25+k,row+2,1,7,'#fff1bc');
-      }
-      for(let k=0;k<5;k++) R(x-22+k*5,y-7+k,2,2,'#f3cb86');
-    }
-    shape([[-11,3],[-8,-2],[-2,-2],[12,7],[21,18],[23,24],[5,26],[-10,12]],edge);
-    shape([[-9,4],[-7,0],[-2,0],[11,9],[19,18],[28,24],[15,33],[4,24],[-8,12]],shade);
-    shape([[-9,4],[-7,0],[-2,0],[11,9],[19,18],[33,19],[19,31],[7,22],[-8,10]],skin);
-    shape([[-7,4],[-5,1],[2,5],[0,10],[-6,7]],'#ffe6cb');
-  }
-  if(time>=165 && time<580) {
-    const u=unit(time,165,415);
-    for(let j=0;j<7;j++) {
-      const x=209+(160-209)*u+(j%3-1)*6,y=98+44*u-arc(u)*(26+j*2)+j%4*2;
-      R(x,y,5,3,'#b56a2d');
-      R(x,y,4,2,'#fff1bc');
-    }
-  }
-  if(time>=580) drawFood({R,oval},{x:160,y:146,n:7-Math.floor(unit(time,1600,3500)*6),i:0});
+// The aunt takes the crust out of her bag. No player hand or live food.
+const crumbs={i:0,x:160,y:146};
+function breakfast(pen,time) {
+  const pose=aunt.pose(crumbs,(time-580)/45);
+  scenery(pen).aunt(false,pose);
 }
 function morning(pen) {
   scenery(pen).bg(0,{});
@@ -3966,6 +4009,7 @@ function draw(pen,time,idle,background) {
     const x=30+(j*71+idle*.006)%257,y=16+(j*41+idle*.009)%85;
     if(Math.sin(idle*.004+j)>0) R(x,y,1.5,1.5,'#fffac8');
   }
+  breakfast(pen,time);
   const paint=sprites(pen,idle/90);
   for(const a of cast(time,idle)) {
     if(a.i===CAT && a.y<125) {
@@ -3982,7 +4026,7 @@ function draw(pen,time,idle,background) {
       paint(a);
     }
   }
-  breakfast(pen,time,idle);
+  if(time>=580) drawFood(pen,{...crumbs,n:7-Math.floor(unit(time,1600,3500)*6)});
 }
 module.exports={cast,morning,draw};
 
@@ -3992,16 +4036,17 @@ module.exports={cast,morning,draw};
 const {unit}=require('./animals/motion');
 const renderer=require('./renderer');
 const cues=[
-  [-1,'「今天的早餐，好像買太多了。」'],
-  [560,'一隻。'],
-  [1100,'兩隻、三隻……'],
-  [1980,'「……欸？！」'],
-  [2970,'「你們剛剛到底都躲在哪裡啊？」'],
-  [4600,'長椅底下，鑽出一隻橘貓。'],
-  [5520,'「汪！汪！」遠處傳來狗叫聲。'],
-  [6810,'']
+  [-1,'公園的長椅上，一位阿姨打開了紙袋。'],
+  [0,'阿姨把手裡的吐司邊撒在草地上。'],
+  [1120,'一隻麻雀跳了過去。'],
+  [1750,'兩隻、三隻……'],
+  [2480,'「……欸？！」'],
+  [3210,'「你們剛剛到底都躲在哪裡啊？」'],
+  [5300,'長椅底下，鑽出一隻橘貓。'],
+  [6220,'「汪！汪！」遠處傳來狗叫聲。'],
+  [7510,'']
 ];
-// Unlock only on the throw gesture. A silent device still gets the caption.
+// Unlock when entering the park. A silent device still gets the caption.
 function sound(host) {
   const Audio=host.AudioContext || host.webkitAudioContext;
   if(!Audio) return;
@@ -4037,7 +4082,7 @@ function sound(host) {
 module.exports=function prologue(doc,host) {
   const main=doc.querySelector('main');
   const get=id=>doc.getElementById(id);
-  const overlay=get('opening'),offer=get('offer'),skip=get('skip');
+  const overlay=get('opening'),enter=get('enterPark'),skip=get('skip');
   const caption=get('narration'),title=get('openingTitle'),prompt=get('prompt');
   let draw;
   return function play(complete) {
@@ -4048,9 +4093,9 @@ module.exports=function prologue(doc,host) {
     overlay.hidden=false;
     title.hidden=true;
     prompt.hidden=false;
-    offer.disabled=false;
+    enter.disabled=false;
     caption.textContent=cues[0][1];
-    draw(-1,0);
+    draw(-700,0);
     // Browsers may suspend frame callbacks entirely while a tab is hidden.
     // Reset the clock on both transitions, not on slow foreground frames.
     function resetClock() { previous=undefined; }
@@ -4063,7 +4108,7 @@ module.exports=function prologue(doc,host) {
       overlay.hidden=true;
       main.hidden=false;
       main.inert=false;
-      offer.onclick=skip.onclick=null;
+      enter.onclick=skip.onclick=null;
       complete();
     }
     function playFrame(now) {
@@ -4072,30 +4117,30 @@ module.exports=function prologue(doc,host) {
       previous=now;
       idle+=dt;
       if(elapsed>=0) elapsed+=dt;
-      if(elapsed>=8350) return finish();
+      if(elapsed>=9050) return finish();
       if(!doc.hidden && idle-lastPaint>=(elapsed<0?85:40)) {
         lastPaint=idle;
-        draw(elapsed,idle);
+        draw(Math.max(0,elapsed)-700,idle);
         const line=cues.filter(([at])=>elapsed>=at).at(-1)[1];
         if(caption.textContent!==line) caption.textContent=line;
-        if(elapsed>=5520 && !barked) {
+        if(elapsed>=6220 && !barked) {
           barked=true;
           audio?.bark();
         }
-        if(elapsed>=6500) {
+        if(elapsed>=7200) {
           title.hidden=false;
-          title.style.opacity=String(unit(elapsed,6500,620));
+          title.style.opacity=String(unit(elapsed,7200,620));
         }
       }
       host.requestAnimationFrame(playFrame);
     }
-    offer.onclick=()=>{
+    enter.onclick=()=>{
       if(!active || elapsed>=0) return;
       elapsed=0;
       previous=undefined;
       audio=sound(host);
       prompt.hidden=true;
-      offer.disabled=true;
+      enter.disabled=true;
     };
     skip.onclick=finish;
     host.requestAnimationFrame(playFrame);
@@ -4196,6 +4241,7 @@ const wetland=require('./wetland');
 const lotus=require('./lotus');
 const waterbirds=require('./waterbirds');
 const uncle = require('./uncle');
+const parkAunt = require('./aunt');
 
 const scenery = require('./scene');
 const sprites = require('./sprites');
@@ -4260,7 +4306,7 @@ function renderer(canvas) {
     const shore=page && wetland.frame(state,world.time);
     if(shore) lotus(pen,shore,world.time,eco.water(state)===0);
     if (page) uncle.draw(pen,world.uncle,state.autumn?.stop[1]);
-    if (!page && state.m >= 3) aunt(state.autumn?.stop[0]);
+    if (!page) aunt(state.autumn?.stop[0],parkAunt.current(state,world.aunt));
     if (!page) summerArt.park(pen,state,world.time);
     const drops = state.drops.filter(f=>f.p===page);
     const paint = sprites(pen, world.time);
@@ -4307,6 +4353,7 @@ function renderer(canvas) {
       }
     }
     if (page && !state.autumn?.stop[1]) uncle.water(pen,world.uncle);
+    if(!page && !parkAunt.inactive(state) && world.aunt.pile?.n>1) drawFood(pen,world.aunt.pile);
     if (!page || shore) for (const food of drops) drawFood(pen,food);
   }
   function capture(state, world) {
@@ -4550,7 +4597,7 @@ function scenery({
       grass.verge(R,r);
     }
   }
-  function aunt(emptyHanded=false) {
+  function aunt(emptyHanded=false,pose=null) {
     let h = '#453442',
       skin = '#ffc699',
       pink = '#bc4863',
@@ -4578,8 +4625,9 @@ function scenery({
       R(j, 107, 10, 2, '#fff3d2');
     }
     R(94, 89, 5, 5, skin);
-    R(97, 92, 15, 3, skin);
-    R(112, 89, 4, 5, skin);
+    if(!pose) R(97, 92, 15, 3, skin);
+    if(pose) require('./aunt-art')({R,oval},pose);
+    else R(112, 89, 4, 5, skin);
     if(emptyHanded) return;
     R(78, 86, 12, 10, '#d39449');
     R(80, 82, 8, 5, h);
@@ -4968,7 +5016,7 @@ function valid(s) {
     && (s.journal===undefined || (Array.isArray(s.journal) && s.journal.every(e=>record(e)
       && typeof e.date==='string' && typeof e.type==='string'
       && (e.type!=='water' || Array.isArray(e.remains))
-      && (!['eat','contact','death','arrive'].includes(e.type) || typeof e.who==='string'))))
+      && (!['eat','auntMeal','contact','death','arrive'].includes(e.type) || typeof e.who==='string'))))
     && (s.harmfulMeals===undefined || (record(s.harmfulMeals) && Object.values(s.harmfulMeals).every(n=>count(n) && n<=3)))
     && (s.acute===undefined || record(s.acute))
     && (s.deceased===undefined || record(s.deceased))
@@ -4976,6 +5024,7 @@ function valid(s) {
     && (s.exposure===undefined || (record(s.exposure) && Object.values(s.exposure).every(count)))
     && (s.exposedToday===undefined || record(s.exposedToday))
     && (s.servings===undefined || count(s.servings))
+    && (s.auntFeedings===undefined || count(s.auntFeedings))
     && (s.pondFeedings===undefined || count(s.pondFeedings))
     && (s.pollution===undefined || count(s.pollution))
     && (s.oxygenLosses===undefined || (Array.isArray(s.oxygenLosses) && s.oxygenLosses.every(count)))
@@ -5060,6 +5109,7 @@ module.exports = storage;
 "use strict";
 const residents=require('./residents');
 const summer=require('./summer');
+const aunt=require('./aunt');
 const uncle = require('./uncle');
 
 const {foods,CAT,WHITE,BLACK,FISH,ORIOLE}=require('./catalog');
@@ -5070,13 +5120,13 @@ const eco=require('./ecology');
 const {fishName}=require('./school');
 function target(state, world, x, y) {
   if (summer.clue(state,x,y) || (state.p && uncle.hit(x,y))) return null;
-  if (!state.p && state.m >= 3 && x >= 76 && x <= 122 && y >= 53 && y <= 111) return null;
+  if (!state.p && aunt.hit(x,y)) return null;
   const dist = a => Math.hypot(x-a.x,y-a.y+lift(a)+forAnimal(a).hitOffset);
   return world.animals.filter(a=>!a.scared && a.p===state.p && dist(a)<20).sort((a,b)=>dist(a)-dist(b))[0];
 }
 function inspect(state, world, x, y, a=target(state,world,x,y)) {
   if (state.p && uncle.hit(x,y)) return uncle.talk(state,world);
-  if (!state.p && state.m >= 3 && x >= 76 && x <= 122 && y >= 53 && y <= 111) return summer.aunt(state);
+  if (!state.p && aunt.hit(x,y)) return summer.aunt(state);
   const clue=summer.clue(state,x,y);
   if (clue) return clue;
   if (!a && !state.p && x>=64 && x<148 && y>=79 && y<108) {
@@ -5487,6 +5537,8 @@ function farewell(s) {
   return '「每次來，'+name(nearby)+'都會跑到我腳邊。」阿姨低下頭。「以後要是看不到牠，我會很想牠的。」';
 }
 function aunt(s) {
+  if(s.m===1) return '長椅上的阿姨笑了。「我每天都坐這裡。牠們比我還準時。」';
+  if(s.m===2) return '「聽，袋子才響了一下。」阿姨朝樹梢努了努嘴。';
   if(s.m===4) return nest(s)?'阿姨拉住你的袖子。「右邊那棵樹，看到沒？那個小袋子。」':'阿姨抬頭望著空空的樹枝，慢慢收起了望遠鏡。';
   if(s.m===5) return s.mayRoad?'「那個騎車的人不知道好點了沒……」阿姨看著路口。「我也捨不得這幾隻啊。」':'阿姨壓低聲音。「你有沒有聽到？樹上有聲音。」';
   if(s.m===6) return farewell(s);
@@ -5552,10 +5604,10 @@ const lifetime=190;
 
 // Each species enters in a short burst. All piles share the same set of
 // individual slots, even when the player taps repeatedly between ticks.
-function attract(state,world,animal) {
+function attract(state,world,animal,servings=state.drops) {
   if(state.autumn?.empty) return;
   const active=[[],[]];
-  for(const f of state.drops) {
+  for(const f of servings) {
     if(f.n<=1) continue;
     f.age=(f.age||0)+1;
     if(f.age<=lifetime) active[f.p].push(f);
