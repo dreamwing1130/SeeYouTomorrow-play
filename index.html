@@ -2426,7 +2426,8 @@ function outcome(e) {
   // Before explicit outcomes, the saved reply distinguished a real promise
   // from a declined invitation. Never grant one for the question alone.
   if(typeof e.line!=='string') return;
-  if(e.line.includes('阿伯收起袋子。「好，明天就來走走。」')) return true;
+  if(e.line.includes('阿伯收起袋子。「好，明天就來走走。」') ||
+     e.line.includes('阿伯把袋口摺了兩摺。「好。明年，咱們來散步就好。」')) return true;
   if(e.line.startsWith('阿伯 · 「明天一起空手來？」') && e.line.includes('啊你自己不是也在餵')) return false;
 }
 function replay(month,talks,log) {
@@ -2443,10 +2444,12 @@ function replay(month,talks,log) {
   }
   // Fall back to the original option index only for incomplete journals.
   const promised=m=>replies.get(m) ?? (talks?.[m+'/1']===4 && !fed.has(m));
-  if(!promised(1)) return null;
-  // A renewed promise starts a new recovery after the previous one broke.
-  let since=1;
-  for(let m=2;m<=month;m++) if(promised(m)) since=m;
+  // Keep the first agreement for the recap. Only full months from the
+  // latest agreement count towards recovery, even after a broken promise.
+  const agreements=[];
+  for(let m=1;m<=month;m++) if(promised(m)) agreements.push(m);
+  if(!agreements.length) return null;
+  const since=agreements.at(-1);
   let stage=1,clean=0,streak=0,bloomed=false;
   for(let m=since;m<month;m++) {
     if(stage===6) bloomed=true;
@@ -2459,7 +2462,7 @@ function replay(month,talks,log) {
       stage=Math.min(6,stage+1);
     }
   }
-  return {stage,clean,streak,bloomed,fed:fed.has(month),since,fedMonths:[...fed]};
+  return {stage,clean,streak,bloomed,fed:fed.has(month),first:agreements[0],since,fedMonths:[...fed]};
 }
 function rested(s) {
   const r=recovery(s);
@@ -4566,7 +4569,7 @@ function arrival(s) {
   const f=frame(s);
   if(!f) return recovery(s)?.stage===0 && water(s)<2 ?
     '阿伯望著空蕩蕩的淺灘。「前陣子還有鳥來，今天連岸邊的嫩芽都不見了。」' : '';
-  if(f.winter && s.m>=11 && f.stage>=2) return '淺灘上又有了那道長長的影子。阿伯朝你比了個「噓」。';
+  if(f.winter && s.m>=11 && f.stage>=2) return '一道長長的影子落在淺灘上。阿伯朝你比了個「噓」。';
   if(f.lotus==='pod') return '風吹過乾了的荷葉，蓮蓬跟著晃了一下。';
   return ['','阿伯兩手空空，指著岸邊剛探出頭的嫩芽。',
     f.winter?'淺灘多了一雙長腿。阿伯放輕腳步，朝你招了招手。':'水邊的草長高了，風一吹，整排跟著彎下腰。',
@@ -4579,7 +4582,7 @@ function remark(s) {
   const f=frame(s);
   if(!f) return '';
   if(f.winter && s.m>=11 && f.stage>=2) return s.m===12 ?
-    '明年第一天，我還在這裡等你喔。' : '那個長腳的，你說，會不會是上次那一隻？';
+    '明年第一天，我還在這裡等你喔。' : '那個長腳的，我站到腳都痠了，牠還站在那裡。';
   if(f.lotus==='pod') return '上次我們一起看的那朵，現在結籽了。';
   return ['','',f.winter?'我來的時候牠就站在那裡了。你看，還是那隻腳。':'',
     '你看那根樹枝。等一下，牠還會飛回來。',
@@ -4592,10 +4595,10 @@ function remark(s) {
 function recap(s) {
   if(!s.autumn?.stop[1] || s.autumn.crisis || s.autumn.empty) return '';
   const r=recovery(s);
-  if(!r) return '阿伯已經停餵。這輪沒有一月約好空手來的紀錄。';
-  const renewal=r.since>1?'，'+months[r.since-1]+'重新約好':'';
+  if(!r) return '阿伯已經停餵。這輪沒有留下約定的月份。';
+  const renewal=r.since!==r.first?'，'+months[r.since-1]+'重新約好':'';
   const dates=r.fedMonths.map(m=>months[m-1]).join('、');
-  const history='一月和阿伯約好空手來'+renewal+'。'+
+  const history=months[r.first-1]+'和阿伯約好空手來'+renewal+'。'+
     (dates?'你在'+dates+'往池裡放過食物。':'目前沒有你的池塘投餵紀錄。');
   if(water(s)>=2) return history+'池水優養化，水鳥暫時離開了。';
   if(!r.stage) return history+'連續投餵後，水鳥暫時離開了。完整停餵一個月，岸邊就會再長出嫩芽。';
