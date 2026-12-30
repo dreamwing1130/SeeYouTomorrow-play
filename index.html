@@ -4826,6 +4826,7 @@ const {
   dogs,
   CAT
 } = require('./catalog');
+const {arrivals}=require('./animals/registry');
 const eco=require('./ecology');
 const care=require('./care');
 const {replenish,groupSize}=require('./residents');
@@ -4929,12 +4930,12 @@ function advance(state, pair) {
   if (state.m===6 && !state.care) care.choose(state,null,'street');
   const before=groupSize(state);
   state.photos.push(pair);
-  // 玩家餵食已由 bite 計入。阿姨的食物只合併當月真正吃過的貓狗，
-  // 包含舊存檔尚未結算的這個月，不動過去的月份和親近度。
+  // 玩家餵食已由 bite 計入。阿姨的食物只合併當月實際進食的個體。
+  // 與玩家共用每月一次的成長標記，公園訪客沿用物種登錄表。
   for (const e of state.journal||[]) {
     if (e.type!=='auntMeal' || e.date!==state.m+'月') continue;
     const id=Number(e.who.split('/')[0]);
-    if (id===CAT) state.vis[CAT]=1;
+    if (id===CAT || arrivals[0].includes(id)) state.vis[id]=1;
     if (dogs.includes(id)) state.fed=true;
   }
   care.restrictGrowth(state);
