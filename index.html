@@ -4661,13 +4661,12 @@ function intro(s) {
   if(s.m===6) return s.care?visit(s):'六月。長椅旁貼了一張聯絡單，紙角被風吹得啪啪響。';
   return '';
 }
-// Only meals actually eaten by the orange cat count, even after other cats join.
-function huntingRisk(s) {
-  const months=new Set();
+function mealMonths(s,cat) {
+  const who=key(cat), months=new Set();
   for (const e of s.journal||[]) {
-    if (e.type==='eat' && e.who===key(current(s,CAT))) months.add(parseInt(e.date,10));
+    if (e.type==='eat' && e.who===who) months.add(parseInt(e.date,10));
   }
-  return months.size>=2 || (months.size===1 && !!(s.h[ORIOLE] || s.h[SPARROW]));
+  return months.size;
 }
 // Resolve after dietary losses so one animal never receives two causes.
 function resolve(s) {
@@ -4679,17 +4678,20 @@ function resolve(s) {
   }
   if(!s.epilogue.length) page('street',later(s,'street'));
   const dogsHere=pack(s);
-  const cat=current(s,CAT), catHere=active(s,cat);
+  const cat=current(s,CAT), months=mealMonths(s,cat);
+  // 小橘即使沒吃過玩家的食物也會捕獵。補位貓仍只算自己吃過的月份。
+  const hunts=cat.j===0 || months>=2 || (months===1 && (s.h[ORIOLE] || s.h[SPARROW]));
   const lose=(who,cause,line)=>{
     (s.deceased??={})[who]=cause;
     s.newlyLost.push(who);
     journal.add(s,'death',{who,cause,line,date:journal.settlement(s)});
   };
-  if(nest(s) && catHere && huntingRisk(s)) {
+  if(nest(s) && active(s,cat) && hunts) {
     s.fallen=true;
     s.huntCast={cat,dog:dogsHere[0]||null};
     page('hunt','親鳥銜著蟲，往巢邊一落。'+name(cat)+'從樹幹後面撲了出來。\n這一次，牠沒有撲空。');
-    page('fall','「……牠不是吃飽了嗎？」\n阿姨的望遠鏡掉在長椅上。枝條還在晃，整個巢已經翻了下來。');
+    const reaction=months?'「……牠不是吃飽了嗎？」':'「……牠真的抓到了？」';
+    page('fall',reaction+'\n阿姨的望遠鏡掉在長椅上。枝條還在晃，整個巢已經翻了下來。');
     lose(ORIOLE+'/0','hunt',name(cat)+'在巢邊撲中回來餵雛的親鳥。');
     if(dogsHere.length) {
       const dog=name(dogsHere[0]);
