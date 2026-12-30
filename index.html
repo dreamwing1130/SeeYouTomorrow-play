@@ -200,9 +200,104 @@ header { padding-block:6px; }
   header { gap:3px; font-size:14px; }
   header b { font-size:18px; letter-spacing:2px; }
 }
+
+/* January morning */
+#opening {
+  width:min(100%, 960px, 132svh);
+  color:#fff1ca;
+  padding-block:8px;
+}
+.morning {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:0 3% 8px;
+  font-size:clamp(14px,2vw,19px);
+  letter-spacing:.08em;
+}
+.morning i {
+  display:inline-block;
+  width:10px;
+  height:10px;
+  background:#ffd585;
+  margin:0 16px 1px 6px;
+  box-shadow:0 -9px 0 -4px #ffd585,0 9px 0 -4px #ffd585,9px 0 0 -4px #ffd585,-9px 0 0 -4px #ffd585;
+}
+#skip,#offer {
+  border-radius:0;
+  box-shadow:none;
+  background:transparent;
+  padding:0;
+  color:inherit;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+}
+#skip { min-height:44px; font-weight:400; color:#cfdeca; font-size:.88em; }
+#offer { display:block; position:relative; width:100%; overflow:hidden; }
+#offer:disabled { opacity:1; }
+#offer:disabled canvas { cursor:default; }
+#offer:hover { filter:none; }
+#prompt {
+  position:absolute;
+  left:50%;
+  top:36%;
+  transform:translate(-50%,-50%);
+  padding:.55em .95em;
+  font-size:clamp(13px,2.4vw,20px);
+  color:#fff4d1;
+  background:#133833ee;
+  box-shadow:0 3px #102e2a86;
+  white-space:nowrap;
+}
+#prompt::after {
+  content:"";
+  position:absolute;
+  left:calc(50% - 6px);
+  bottom:-6px;
+  border:6px solid transparent;
+  border-top-color:#ffce7b;
+  border-bottom:0;
+}
+#narration {
+  text-align:center;
+  line-height:1.65;
+  min-height:3.3em;
+  margin:1.1em .55em 0;
+  font-size:clamp(17px,2.6vw,25px);
+  text-wrap:balance;
+}
+#openingTitle:not([hidden]) {
+  display:grid;
+  place-items:center;
+  position:absolute;
+  inset:0;
+  font:900 clamp(32px,7vw,68px) serif;
+  letter-spacing:.32em;
+  padding-left:.32em;
+  color:#ffefc9;
+  text-shadow:0 4px #0f302c;
+  background:#112c2af5;
+}
+@media (max-height:480px) {
+  #opening { width:min(100%,calc((100svh - 112px)*1.777)); padding:0; }
+  #narration { font-size:15px; margin-top:6px; }
+  .morning { padding-bottom:0; }
+}
 </style>
 </head>
 <body>
+  <article id="opening" hidden aria-label="序章">
+    <div class="morning">
+      <span><i aria-hidden="true"></i>序章　／　一月，晴</span>
+      <button id="skip" type="button">略過序章</button>
+    </div>
+    <button id="offer" type="button" aria-label="丟一塊吐司邊">
+      <canvas id="dawn" width="640" height="360" aria-hidden="true"></canvas>
+      <span id="openingTitle" hidden>明天見</span>
+      <span id="prompt">輕點畫面，丟一塊吐司邊</span>
+    </button>
+    <p id="narration" aria-live="polite"></p>
+  </article>
   <main>
     <header>
       <b>明天見</b><span id="date"></span><span id="cash"></span>
@@ -693,7 +788,7 @@ module.exports={draw:koi};
 const fish=require('./animals/fish');
 module.exports={
   ...fish,kind:'koi',surfaceOffset:0,surfaceName:'錦鯉',
-  visitor:{interval:6,limit:17,entryY:n=>124+(n*17)%41}
+  visitor:{firstWave:10,wait:3,batch:3,interval:4,limit:17,entryY:n=>124+(n*17)%41}
 };
 
 },
@@ -702,6 +797,7 @@ module.exports={
 
 // Handle inactive poses before allowing an individual action.
 function ready(a,frame) {
+  if(this.flockFlight) a.flying=false;
   if(a.dead) return false;
   if(a.stage>=3) {
     a.moving=false;
@@ -732,6 +828,10 @@ function act(a,frame) {
   const speed=this.approach*pace/(1+a.stage*.35);
   const step=Math.min(1,speed/(distance || 1));
   frame.stride(a,(target.x-a.x)*step,(target.y-a.y)*step);
+  if(this.flockFlight) {
+    a.flying=distance>18 && (a.y<115 || a.temp);
+    a.wing=Math.cos(time*1.64+a.j*2);
+  }
   if(distance>=10) return;
   if(!food) {
     a.gone=a.temp;
@@ -1000,6 +1100,13 @@ function draw({R,oval},a) {
   R(x + 2, y - 11, 7, 2, '#398b82');
   R(x + 6, y - 15, 2, 2, '#ffbe62');
   R(x + 9, y - 13, 4, 2, '#42384a');
+  if(a.flying) {
+    for(let j=0;j<13;j++) {
+      const y=-8+Math.round(j*a.wing);
+      R(-6-j*.5,y,10-j*.5,2,j>9?'#39475e':j===7?'#ecedde':'#7585a2');
+    }
+    return;
+  }
   R(x - 6 + a.foot, y - 6, 2, 7, '#465469');
   R(x - 3 - a.foot, y - 6, 2, 7, '#465469');
 }
@@ -1017,7 +1124,7 @@ function homes(s,h) {
 }
 module.exports={
   ...flockBird,kind:'pigeon',speed:.8,homes,
-  visitor:{interval:18,limit:5,entryY:(n,offset)=>28+offset*4},
+  visitor:{firstWave:4,wait:4,batch:2,interval:4,limit:5,entryY:(n,offset)=>69+offset*2},
   diet:{interest:[3,2,2,2,1],risk:[2,1,1,0,1]},
   signs:['牠走得比平常慢。','牠縮著脖子，羽毛蓬了起來。','牠拍了兩下翅膀，還是沒能起飛。'],
   first:()=>'鴿子點著頭，沿著步道找碎屑。'
@@ -1146,7 +1253,7 @@ module.exports={
   ...flockBird,kind:'sparrow',speed:1.9,range:30,pause:8,hop:3,width:8,hitOffset:5,
   pauseAt:(a,time)=>Math.floor(time+a.j*3)%5===0,
   homes,returning:s=>s.autumn.returned && [SPARROW,92,129,80],
-  visitor:{interval:9,limit:9,entryY:(n,offset)=>28+offset*4},
+  visitor:{firstWave:8,wait:2,batch:3,interval:3,limit:9,entryY:(n,offset)=>19+offset*3},
   diet:{interest:[3,1,1,2,1],risk:[2,1,1,0,1]},
   signs:['牠跳兩步就停下來。','牠蓬著羽毛，落在同伴後面。','牠留在地上，沒有跟著飛走。'],
   first:()=>'麻雀在草地上找種子。'
@@ -1174,9 +1281,9 @@ module.exports={draw};
 const {SQUIRREL}=require('./catalog');
 const {ground}=require('./animals/land');
 module.exports={
-  ...ground,kind:'squirrel',speed:3.2,hop:4,escapeSpeed:10,
+  ...ground,kind:'squirrel',approach:8.5,speed:3.2,hop:4,escapeSpeed:10,
   homes:(s,h)=>h[SQUIRREL] ? [[SQUIRREL,303,165]] : [],
-  visitor:{interval:24,limit:2,entryY:()=>94},
+  visitor:{firstWave:2,wait:3,batch:2,interval:6,limit:2,entryY:()=>94},
   diet:{interest:[2,1,0,3,1],risk:[2,1,0,0,1]},
   signs:['牠跑兩步就歇了下來。','牠蜷著身體，一直沒動。','牠抓不牢樹幹，滑回草地上。'],
   first:()=>'松鼠抱著前腳，尾巴在背後晃。'
@@ -2370,20 +2477,19 @@ module.exports={footprint,landing};
 "use strict";
 const school=require('./school');
 const encounters=require('./encounters');
-const {fishLost}=require('./losses');
+const {attract,lifetime}=require('./swarm');
 const residents=require('./residents');
 const summer=require('./summer');
 const uncle = require('./uncle');
 
 const {FISH}=require('./catalog');
 const {bite}=require('./state');
-const {behavior,forAnimal,parkSlots,returningSlots,arrivals}=require('./animals/registry');
+const {behavior,forAnimal,parkSlots,returningSlots}=require('./animals/registry');
 const {fishPosition,swim,openWater}=require('./pond');
 const {roam,stride} = require('./roam');
 const {meal,retreat,acceptsTouch} = require('./contact');
 const {footprint,landing} = require('./feeding');
 const eco=require('./ecology');
-const lifetime = 190;
 function animal(i, x, y, j = 0, temp = false) {
   return {
     i,
@@ -2413,45 +2519,10 @@ function spawn(state) {
     channel,
     patches:require('./habitat').patches(state),
     uncle: uncle.create(),
-    nextArrival: [0, 0],
     due: {},
     time: 0,
     flee: 0
   };
-}
-function attract(state, world) {
-  if(state.autumn?.empty) return;
-  for (const food of state.drops) {
-    if (food.n <= 1) continue;
-    food.age = (food.age || 0) + 1;
-    // Residents still need the reaction timer during the December crisis.
-    // Only new arrivals stop until the final settlement.
-    if (state.autumn?.crisis) continue;
-    if (food.p && eco.water(state)>=2) continue;
-    if (food.age > lifetime || (!food.p && world.time < world.flee)) continue;
-    // All piles on one page share a cooldown, even when placed together.
-    if (world.time < world.nextArrival[food.p]) continue;
-    for (const id of arrivals[food.p]) {
-      const rule=behavior(id).visitor;
-      const rating=eco.interest(id,food);
-      if (!rating || (rating===1 && food.age<55) || food.age < rule.interval || world.time < world.due[id]) continue;
-      const limit=rule.limit+(state.h[id]||0)*2;
-      const occupied=new Set(world.animals.filter(a=>a.i===id).map(a=>a.j));
-      let n=0;
-      while(n<limit && (occupied.has(n) || (id===FISH?fishLost(state,n):eco.absent(state,id,n)))) n++;
-      if(n===limit) continue;
-      const visitor={i:id,j:n,temp:true};
-      eco.refresh(state,visitor);
-      if (!eco.willing(visitor,food,state.seed)) continue;
-      const offset = (world.time * 13 + n * 7 + id) % 17;
-      const x = (n + id) % 2 ? 306 : 14;
-      const y = rule.entryY(n,offset);
-      world.animals.push(animal(id, x, y, n, true));
-      world.nextArrival[food.p] = world.time + (food.p ? 5 : 7) + offset % 4;
-      world.due[id] = world.time + rule.interval + offset % 6;
-      break;
-    }
-  }
 }
 function accepts(a, f, seed) {
   if (f.p !== a.p || f.n <= 1 || f.age > lifetime) return false;
@@ -2462,7 +2533,7 @@ function tick(state, world, focused=null, action=null) {
   world.time++;
   const events = [];
   if (state.done) return events;
-  attract(state, world);
+  attract(state,world,animal);
   uncle.tick(state,world.uncle);
   if(!state.autumn?.empty && !state.autumn?.crisis && school.eutrophic(state) && !world.surface) {
     world.surface=true;
@@ -3263,7 +3334,11 @@ function mount(doc, host) {
   const view = renderer(canvas);
   const ui = dialogs(doc,host);
   const store = storage(host);
-  const state = store.load();
+  let firstVisit=false;
+  const state=store.load(()=>{
+    firstVisit=true;
+    return require('./state').start();
+  });
   const game={state,world:spawn(state),selected:null};
   function update(text) {
     get('date').textContent = months[state.m-1] + (state.done ? ' · 完' : '');
@@ -3301,9 +3376,15 @@ function mount(doc, host) {
   bind('end',end);
   const welcome=state.p ? story.loss(state) || uncle.arrival(state) :
     state.m>=7 ? story.monthly(state) : story.notice(state) || summer.intro(state);
-  update(welcome || '輕點貓狗陪牠，左右滑摸摸，長按半秒再拖動抱起。其他動物一碰就會逃開。');
-  view.draw(state, game.world);
-  monthOpening();
+  const opening=require('./prologue')(doc,host);
+  game.replay=()=>opening(()=>get('settings').focus());
+  function enter() {
+    update(welcome || '輕點貓狗陪牠，左右滑摸摸，長按半秒再拖動抱起。其他動物一碰就會逃開。');
+    view.draw(state, game.world);
+    monthOpening();
+  }
+  if(firstVisit) opening(enter);
+  else enter();
   host.setInterval(() => {
     if (state.done || doc.hidden || ui.paused()) return;
     const {world}=game;
@@ -3401,7 +3482,7 @@ module.exports=function monthFlow(game,{doc,host,store,ui,view,update}) {
     ui.ending(state,()=>ui.confirmRestart(restart,ending));
   }
   function settings() {
-    ui.settings(state,{ending,restart});
+    ui.settings(state,{ending,restart,replay:game.replay});
   }
   function end() {
     if (state.done) return ending();
@@ -3553,6 +3634,264 @@ function swim(a, school, time, food,channel) {
 }
 
 module.exports={fishPosition,swim,openWater};
+
+},
+"./prologue-art": function(module, require) {
+'use strict';
+const {unit,ease,arc}=require('./animals/motion');
+const {CAT,SPARROW,PIGEON,SQUIRREL}=require('./catalog');
+const scenery=require('./scene');
+const sprites=require('./sprites');
+const drawFood=require('./food-art');
+
+// A separate cast keeps the opening and its replays out of the feeding log.
+const arrivals=[
+  // species, origin, landing, starting time, travel time
+  [SPARROW,  38, 24,146,150,1120, 800],
+  [SPARROW, 284, 30,188,127,1550, 870],
+  [SPARROW,  76,  6,129,135,1640, 840],
+  [SPARROW, 264,  4,196,156,1790, 820],
+  [SPARROW,  -9, 57,117,154,1800, 890],
+  [SPARROW, 330, 44,159,166,1960,1000],
+  [SPARROW, 204, -8,144,122,2050, 780],
+  [SPARROW,  24, 30,101,139,2210, 850],
+  [PIGEON,  -13, 54,132,166,1500,1270],
+  [PIGEON,  338, 80,221,136,1700,1080],
+  [PIGEON,  339, 29,213,164,2000,1250],
+  [SQUIRREL, 24, 61, 93,162,1720,1120],
+  [SQUIRREL,293, 37,238,153,2030,1210]
+];
+function cast(time,idle) {
+  const actors=[];
+  for(const [j,start,x,y,tx,ty] of [[0,410,114,134,151,137],[1,770,222,146,176,150]]) {
+    const u=unit(time,start,650);
+    const hop=u>0 && u<1?Math.abs(Math.sin(u*Math.PI*3))*7:0;
+    actors.push({i:SPARROW,j,x:x+(tx-x)*ease(u),y:y+(ty-y)*ease(u)-hop,left:j===1,
+      eat:(u===1 || time<0) && Math.cos(idle*.008+j*3)>.36});
+  }
+  for(const [j,[i,x,y,tx,ty,begin,duration]] of arrivals.entries()) {
+    if(time<begin) continue;
+    const u=unit(time,begin,duration), flying=u<1 && i!==SQUIRREL;
+    const slide=unit(u,0,.37),run=unit(u,.37,.63);
+    const step=i===SQUIRREL?ease(run):ease(u);
+    const lift=i===SQUIRREL?Math.abs(Math.sin(run*Math.PI*4))*6:arc(u)*(13+j%4*3);
+    const base=i===SQUIRREL?y+(104-y)*slide+(ty-104)*step:y+(ty-y)*step;
+    actors.push({i,j:j+2,x:x+(tx-x)*step,y:base-lift,left:(u<1?tx-x:160-tx)<0,
+      flying,wing:Math.sin(time*.024+j*2),eat:u===1 && Math.sin(time*.011+j*2)>.1});
+  }
+  if(time>3850) {
+    const u=ease(unit(time,3850,1320));
+    actors.push({i:CAT,j:0,x:92-25*u,y:104+29*u,left:time<5100,
+      moving:u<1,phase:time*.018,crouch:1-u,tail:Math.sin(time*.007),look:ease(unit(time,5400,350))});
+  }
+  return actors.sort((a,b)=>a.y-b.y);
+}
+function breakfast({R,oval},time,idle) {
+  const lift=ease(unit(time,0,190));
+  const back=ease(unit(time,220,450));
+  if(back<1) {
+    const x=233-7*lift+110*back,y=115-10*lift+78*back+Math.round(1.2*Math.sin(idle*.003));
+    // Pinch a long strip of crust between finger and thumb.
+    const skin='#ffce99',shade='#d8835a',edge='#804436';
+    // Span between the fingers and wrist. All coordinates are pixel steps.
+    function shape(points,color) {
+      const ys=points.map(v=>v[1]);
+      for(let row=Math.min(...ys);row<Math.max(...ys);row++) {
+        const xs=[];
+        for(let j=0;j<points.length;j++) {
+          const [a,b]=points[j], [c,d]=points[(j+1)%points.length];
+          if((b>row)!==(d>row)) xs.push(Math.round(a+(c-a)*(row-b)/(d-b)));
+        }
+        xs.sort((a,b)=>a-b);
+        for(let j=0;j<xs.length;j+=2) R(x+xs[j],y+row,xs[j+1]-xs[j],1,color);
+      }
+    }
+    shape([[-7,-5],[-3,-10],[11,-10],[23,-5],[31,-4],[38,0],[49,11],[58,17],[98,52],[98,91],[66,91],[32,43],[14,35],[1,25],[-5,13]],edge);
+    shape([[-5,-5],[-2,-8],[11,-8],[22,-3],[31,-2],[37,1],[47,12],[56,18],[80,39],[49,64],[33,42],[14,33],[3,24],[-3,11]],shade);
+    shape([[-4,-5],[-1,-8],[11,-8],[22,-3],[31,-2],[37,1],[47,12],[56,18],[73,31],[50,54],[37,39],[19,31],[7,20]],skin);
+    shape([[29,44],[55,16],[99,51],[99,92],[65,92]],edge);
+    shape([[32,44],[55,19],[96,52],[96,90],[66,90]],'#275754');
+    shape([[40,44],[56,21],[96,53],[96,83],[80,90]],'#408e85');
+    shape([[32,44],[55,19],[59,22],[36,48]],'#fff2bf');
+    shape([[36,48],[59,22],[60,24],[37,50]],'#cd905b');
+    for(let i=0;i<3;i++) {
+      const u=x+6+i*9,v=y-4+i*3;
+      R(u,v,10,17,edge);
+      R(u+2,v-2,6,21,edge);
+      R(u+1,v,8,16,shade);
+      R(u+2,v-1,6,14,skin);
+      R(u+2,v+3,4,2,'#ffe4bd');
+    }
+    if(time<165) {
+      for(let k=0;k<34;k++){
+        const row=y-11+Math.floor(k*.26);
+        R(x-25+k,row,1,13,edge);
+        if(k>0 && k<33)R(x-25+k,row+1,1,11,'#d77b31');
+        if(k>1 && k<32)R(x-25+k,row+2,1,7,'#fff1bc');
+      }
+      for(let k=0;k<5;k++) R(x-22+k*5,y-7+k,2,2,'#f3cb86');
+    }
+    shape([[-11,3],[-8,-2],[-2,-2],[12,7],[21,18],[23,24],[5,26],[-10,12]],edge);
+    shape([[-9,4],[-7,0],[-2,0],[11,9],[19,18],[28,24],[15,33],[4,24],[-8,12]],shade);
+    shape([[-9,4],[-7,0],[-2,0],[11,9],[19,18],[33,19],[19,31],[7,22],[-8,10]],skin);
+    shape([[-7,4],[-5,1],[2,5],[0,10],[-6,7]],'#ffe6cb');
+  }
+  if(time>=165 && time<580) {
+    const u=unit(time,165,415);
+    for(let j=0;j<7;j++) {
+      const x=209+(160-209)*u+(j%3-1)*6,y=98+44*u-arc(u)*(26+j*2)+j%4*2;
+      R(x,y,5,3,'#b56a2d');
+      R(x,y,4,2,'#fff1bc');
+    }
+  }
+  if(time>=580) drawFood({R,oval},{x:160,y:146,n:7-Math.floor(unit(time,1600,3500)*6),i:0});
+}
+function morning(pen) {
+  scenery(pen).bg(0,{});
+  const {R,oval}=pen;
+  R(0,0,320,180,'#ffc4632c');
+  for(let y=0;y<180;y+=2) {
+    for(const [x,w] of [[190,24],[220,5],[231,11]]) R(x-y*.52,y,w+y*.04,2,'#fff9a621');
+  }
+  for(const [size,color] of [[30,'#fff1a530'],[19,'#fff1a570'],[12,'#fff9ce']]) oval(190,22,size,size,color);
+}
+function draw(pen,time,idle,background) {
+  const {g,R,oval}=pen;
+  if(background) g.drawImage(background,0,0,320,180);
+  else morning(pen);
+  for(let j=0;j<13;j++) {
+    const x=30+(j*71+idle*.006)%257,y=16+(j*41+idle*.009)%85;
+    if(Math.sin(idle*.004+j)>0) R(x,y,1.5,1.5,'#fffac8');
+  }
+  const paint=sprites(pen,idle/90);
+  for(const a of cast(time,idle)) {
+    if(a.i===CAT && a.y<125) {
+      g.save();
+      g.beginPath();
+      g.rect(0,101,320,79);
+      g.rect(0,0,64,101);
+      g.clip();
+      paint(a);
+      g.restore();
+    } else {
+      if(!a.flying && a.i!==CAT && a.y>115) oval(a.x,a.y,a.i===SPARROW?6:10,1.5,'#5d643950');
+      paint(a);
+    }
+  }
+  breakfast(pen,time,idle);
+}
+module.exports={cast,morning,draw};
+
+},
+"./prologue": function(module, require) {
+'use strict';
+const {unit}=require('./animals/motion');
+const renderer=require('./renderer');
+const cues=[
+  [-1,'「今天的早餐，好像買太多了。」'],
+  [560,'一隻。'],
+  [1100,'兩隻、三隻……'],
+  [1980,'「……欸？！」'],
+  [2970,'「你們剛剛到底都躲在哪裡啊？」'],
+  [4600,'長椅底下，鑽出一隻橘貓。'],
+  [5520,'「汪！汪！」遠處傳來狗叫聲。'],
+  [6810,'']
+];
+// Unlock only on the throw gesture. A silent device still gets the caption.
+function sound(host) {
+  const Audio=host.AudioContext || host.webkitAudioContext;
+  if(!Audio) return;
+  try {
+    const ctx=new Audio();
+    ctx.resume().catch(()=>{});
+    return {
+      bark() {
+        const rate=ctx.sampleRate;
+        const sample=ctx.createBuffer(1,Math.ceil(.76*rate),rate);
+        const samples=sample.getChannelData(0);
+        for(const start of [0,.34]) {
+          let phase=0;
+          for(let n=0;n<.29*rate;n++) {
+            const u=n/(.29*rate);
+            const pitch=(start?158:182)+112*Math.exp(-((u-.22)**2)/.028)-42*u;
+            phase+=2*Math.PI*pitch/rate;
+            const envelope=Math.min(1,u*14)*(1-u)**1.7;
+            const voice=Math.tanh(2*Math.sin(phase)+Math.sin(phase*3)+.7*Math.sin(phase*5));
+            samples[Math.floor(start*rate)+n]=.13*envelope*(voice+.45*(Math.random()-.5));
+          }
+        }
+        const source=ctx.createBufferSource();
+        source.buffer=sample;
+        source.connect(ctx.destination);
+        source.start();
+      },
+      close(){ctx.close().catch(()=>{});}
+    };
+  } catch { return null; }
+}
+
+module.exports=function prologue(doc,host) {
+  const main=doc.querySelector('main');
+  const get=id=>doc.getElementById(id);
+  const overlay=get('opening'),offer=get('offer'),skip=get('skip');
+  const caption=get('narration'),title=get('openingTitle'),prompt=get('prompt');
+  let draw;
+  return function play(complete) {
+    draw??=renderer.prologue(get('dawn'));
+    let active=true,elapsed=-1,idle=0,previous,lastPaint=-100,audio,barked=false;
+    main.inert=true;
+    main.hidden=true;
+    overlay.hidden=false;
+    title.hidden=true;
+    prompt.hidden=false;
+    offer.disabled=false;
+    caption.textContent=cues[0][1];
+    draw(-1,0);
+    function finish() {
+      if(!active) return;
+      active=false;
+      audio?.close();
+      overlay.hidden=true;
+      main.hidden=false;
+      main.inert=false;
+      offer.onclick=skip.onclick=null;
+      complete();
+    }
+    function playFrame(now) {
+      if(!active) return;
+      const dt=doc.hidden ? 0 : Math.min(80,now-(previous??now));
+      previous=now;
+      idle+=dt;
+      if(elapsed>=0) elapsed+=dt;
+      if(elapsed>=8350) return finish();
+      if(!doc.hidden && idle-lastPaint>=(elapsed<0?85:40)) {
+        lastPaint=idle;
+        draw(elapsed,idle);
+        const line=cues.filter(([at])=>elapsed>=at).at(-1)[1];
+        if(caption.textContent!==line) caption.textContent=line;
+        if(elapsed>=5520 && !barked) {
+          barked=true;
+          audio?.bark();
+        }
+        if(elapsed>=6500) {
+          title.hidden=false;
+          title.style.opacity=String(unit(elapsed,6500,620));
+        }
+      }
+      host.requestAnimationFrame(playFrame);
+    }
+    offer.onclick=()=>{
+      if(!active || elapsed>=0) return;
+      elapsed=0;
+      previous=undefined;
+      audio=sound(host);
+      prompt.hidden=true;
+      offer.disabled=true;
+    };
+    skip.onclick=finish;
+    host.requestAnimationFrame(playFrame);
+  };
+};
 
 },
 "./pursuit": function(module, require) {
@@ -3769,6 +4108,19 @@ function renderer(canvas) {
 }
 renderer.illustrate=(canvas,s,scene)=>summerArt.illustrate(makePen(canvas),s,scene);
 renderer.movie=(canvas,kind,cast)=>require('./cinema')(canvas,makePen,kind,cast);
+
+// Use an independent canvas so a replay cannot replace the live scene or photos.
+renderer.prologue=canvas=>{
+  const art=require('./prologue-art');
+  const pen=makePen(canvas);
+  const background=canvas.ownerDocument?.createElement('canvas');
+  if(background) {
+    background.width=640;
+    background.height=360;
+    art.morning(makePen(background));
+  }
+  return (time,idle)=>art.draw(pen,time,idle,background);
+};
 module.exports = renderer;
 
 },
@@ -4085,12 +4437,13 @@ module.exports=function settingsUI({element,button,present,show,photo,summerUI})
       element('p','重新開始會清除這一輪的進度、相簿和選擇紀錄，無法復原。'),
       button('取消',cancel),confirm);
   }
-  function settings(s,{ending,restart}) {
+  function settings(s,{ending,restart,replay}) {
     function menu() {
       const panel=element('article');
       panel.className='settings';
       panel.append(element('h2','設定'),
         button('回顧',()=>recap(s.m)),
+        button('重看序章',replay),
         button('回到一月',()=>confirmRestart(restart,menu)),
         musicRow());
       show(panel);
@@ -4425,10 +4778,10 @@ function pastFeedings(s) {
 }
 function storage(host) {
   let blocked = false;
-  function load() {
+  function load(fresh=start) {
     try {
       const raw = host.localStorage.getItem(key);
-      if (raw === null) return start();
+      if (raw === null) return fresh();
       const data = JSON.parse(raw);
       if (!valid(data)) throw Error('Invalid save');
       // Weighted legacy scores cannot be converted into serving counts.
@@ -4962,6 +5315,61 @@ function resolve(s) {
   page('dusk','阿姨問你：「明天還會來嗎？」\n你看了看那棵樹。\n「明天見。」');
 }
 module.exports={routes,scenes,references,eligible,placed,choose,visit,clue,nest,pack,aunt,intro,resolve,name,startRoad,farewell};
+
+},
+"./swarm": function(module, require) {
+'use strict';
+const {arrivals,behavior}=require('./animals/registry');
+const {fishLost}=require('./losses');
+const {FISH}=require('./catalog');
+const eco=require('./ecology');
+const lifetime=190;
+
+// Each species enters in a short burst. All piles share the same set of
+// individual slots, even when the player taps repeatedly between ticks.
+function attract(state,world,animal) {
+  if(state.autumn?.empty) return;
+  const active=[[],[]];
+  for(const f of state.drops) {
+    if(f.n<=1) continue;
+    f.age=(f.age||0)+1;
+    if(f.age<=lifetime) active[f.p].push(f);
+  }
+  if(state.autumn?.crisis) return;
+  for(const [p,piles] of active.entries()) {
+    if(!piles.length) {
+      for(const id of arrivals[p]) delete world.due[id];
+      continue;
+    }
+    if(p ? eco.water(state)>=2 : world.time<world.flee) continue;
+    for(const id of arrivals[p]) {
+      const rule=behavior(id).visitor;
+      const ready=piles.filter(f=>{
+        const interest=eco.interest(id,f);
+        return interest && f.age>=rule.wait+(interest===1?12:0);
+      });
+      if(!ready.length || world.time<world.due[id]) continue;
+      const limit=rule.limit+(state.h[id]||0)*2;
+      const occupied=new Set(world.animals.filter(a=>a.i===id).map(a=>a.j));
+      const incoming=[];
+      for(let j=0;j<limit && incoming.length<rule.batch;j++) {
+        if(occupied.has(j) || (id===FISH?fishLost(state,j):eco.absent(state,id,j))) continue;
+        const visitor={i:id,j,temp:true};
+        eco.refresh(state,visitor);
+        if(!ready.some(f=>eco.willing(visitor,f,state.seed))) continue;
+        const offset=(world.time*13+j*7+id)%17;
+        const side=p ? (j+Math.floor(j/3))%2 : (j+id)%2;
+        const x=side ? 306 : 14;
+        incoming.push(animal(id,x,rule.entryY(j,offset),j,true));
+      }
+      if(!incoming.length) continue;
+      world.animals.push(...incoming);
+      const longWait=occupied.size+incoming.length>=rule.firstWave;
+      world.due[id]=world.time+(longWait?36:rule.interval);
+    }
+  }
+}
+module.exports={attract,lifetime};
 
 },
 "./uncle": function(module, require) {
