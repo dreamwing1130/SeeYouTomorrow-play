@@ -3010,6 +3010,13 @@ function addHarm(s,a,points) {
   counts[who]=Math.min(3,(counts[who]||0)+points);
   refresh(s,a);
 }
+// 依當月實際取食紀錄判斷。舊檔中有風險但未填 harm 的餐點已計過一次。
+function auntHarm(s,who) {
+  const date=s.m+'月';
+  const counted=s.journal?.some(e=>e.type==='auntMeal' && e.date===date &&
+    e.who===who && e.risk && e.harm!==0);
+  return counted ? 0 : 1;
+}
 function eat(s,a,f) {
   const who=key(a);
   if (a.dead || s.acute?.[who] || absent(s,a.i,a.j) || s.harmfulMeals?.[who]>=3) return;
@@ -3022,10 +3029,11 @@ function eat(s,a,f) {
   seen.push(who);
   const acute=isAcute(a,f);
   const risk=acute?'acute':f.spoiled?'spoiled':forAnimal(a).diet.risk[f.i]?'diet':null;
-  // Only new spoiled servings carry the extra point. Never rescore old saves.
-  const harm=f.spoiled?2:1;
-  journal.foodEvent(s,f.source==='aunt'?'auntMeal':'eat',f,{who,risk,...(f.spoiled?{harm}:{})});
-  if (!risk) return;
+  // 每一份都保留來源與風險，只有阿姨造成的累積不適按個體每月限一次。
+  const aunt=f.source==='aunt';
+  const harm=aunt && risk && !acute ? auntHarm(s,who) : f.spoiled ? 2 : 1;
+  journal.foodEvent(s,aunt?'auntMeal':'eat',f,{who,risk,...(harm!==1?{harm}:{})});
+  if (!risk || !harm) return;
   if (acute) (s.acute ??= {})[who]=true;
   addHarm(s,a,harm);
 }
@@ -3939,6 +3947,7 @@ function report(s) {
     if(e.type==='place'){
       portions.set(e.serial,e);
     } else if(e.type==='eat' || e.type==='auntMeal' || e.type==='injury'){
+      if(e.harm===0) continue; // 同月已計過的阿姨餵食不列入死因。
       if(!history.has(e.who)) history.set(e.who,[]);
       history.get(e.who).push(e);
     } else if(e.type==='water'){
