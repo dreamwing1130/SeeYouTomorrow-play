@@ -4355,10 +4355,12 @@ function twig(p,x,y,dir,length) {
   p.oval(end+dir*7,y-6,2,1,'#abc944');
   p.oval(end+dir*2,y+2,3,1.5,'#629633');
 }
-function branches(p) {
-  twig(p,56,34,1,42);
-  twig(p,272,29,-1,59);
-  twig(p,286,82,-1,60);
+function branches(p,guests) {
+  const has=id=>guests.some(b=>b.id===id);
+  if(has('barbet')) twig(p,56,34,1,42);
+  if(has('whiteEye')) twig(p,272,29,-1,59);
+  if(has('blackBulbul')) twig(p,286,82,-1,60);
+  if(!has('crestedGoshawk')) return;
   stroke(p,46,46,100,44,3,'#603e30');
   stroke(p,100,44,116,38,3,'#603e30');
   twig(p,104,37,1,42);
@@ -4425,6 +4427,27 @@ const visitors=Object.fromEntries([
   require('./animals/crested-goshawk/behavior')
 ].map(b=>[b.id,b]));
 
+// 每組含三種不同動物，順序固定，讓同一組不會因排列不同而重複入選。
+const pool=Object.values(visitors);
+const groups=[];
+for(let i=0;i<pool.length-2;i++)
+  for(let j=i+1;j<pool.length-1;j++)
+    for(let k=j+1;k<pool.length;k++) groups.push([pool[i],pool[j],pool[k]]);
+
+// 從本局種子重建當月組合，略過上個月那一組。繪圖、讀檔與相簿
+// 都能得到同一份名單，不會改動追逐或進食的亂數。
+function monthly(s) {
+  let seed=(s.seed??0)^0x5041524b;
+  let index=-1;
+  for(let m=1;m<=s.m;m++) {
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const size=m===1 ? groups.length : groups.length-1;
+    const draw=Math.floor((seed/4294967296)*size);
+    index=index>=0 && draw>=index ? draw+1 : draw;
+  }
+  return groups[index];
+}
+
 // 只看草地。清掉剩食不會取消當月的投放紀錄，換月後再判定。
 function quiet(s,w) {
   if(!s.autumn?.stop[0] || s.autumn.empty || s.autumn.crisis || w.animals.some(pet)) return false;
@@ -4433,7 +4456,7 @@ function quiet(s,w) {
 }
 // 不依目前分頁篩選，從池塘換月時仍須拍下公園的動物。
 function frame(s,w) {
-  return quiet(s,w) ? Object.values(visitors).map(b=>b.pose(w.time)) : [];
+  return quiet(s,w) ? monthly(s).map(b=>b.pose(w.time)) : [];
 }
 function hit(s,w,x,y) {
   if(s.p) return null;
@@ -4445,7 +4468,7 @@ function hit(s,w,x,y) {
 }
 // 沿用 parkBird 事件，讓新舊存檔共用觀察紀錄與每月回顧。
 function observe(s,id) {
-  const line=visitors[id]?.note;
+  const line=monthly(s).find(b=>b.id===id)?.note;
   if(!line) return '';
   if(!s.journal?.some(e=>e.type==='parkBird' && e.date===s.m+'月' && e.id===id))
     journal.add(s,'parkBird',{id,line});
@@ -4962,7 +4985,7 @@ function renderer(canvas) {
     if (!page) aunt(state.autumn?.stop[0],parkAunt.current(state,world.aunt));
     if (!page) summerArt.park(pen,state,world.time);
     const guests=page ? [] : visitors.frame(state,world);
-    if(guests.length) parkArt.branches(pen);
+    if(guests.length) parkArt.branches(pen,guests);
     const drops = state.drops.filter(f=>f.p===page);
     const paint = sprites(pen, world.time);
     if (page && !shore) for (const food of drops) drawFood(pen,food);
