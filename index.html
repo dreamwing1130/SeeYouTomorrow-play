@@ -69,7 +69,7 @@ section {
   line-height:1.65;
   border-top:5px solid #ca9259;
 }
-nav button:last-child {
+nav #end {
   background:#ffb368;
 }
 dialog {
@@ -116,8 +116,6 @@ dialog img {
   header, nav, footer { padding: 10px 6px; }
   body { font-size: 16px; }
 }
-.food-actions { display: flex; flex-shrink: 0; }
-.food-actions button:last-child { background: #84503e; }
 .ending { line-height:1.55; }
 .ending h2,.ending h3 { margin:4px 0 8px; }
 .ending article { margin:14px 0; padding:12px; background:#fff9e9; border-left:4px solid #ba8050; }
@@ -152,7 +150,7 @@ dialog p:last-child { margin-bottom:0; }
 #cash { white-space:nowrap; font-variant-numeric:tabular-nums; }
 header { padding-block:6px; }
 #date { flex:1; white-space:nowrap; text-align:center; }
-#settings {
+#album,#settings {
   display:grid;
   place-items:center;
   flex:none;
@@ -163,7 +161,7 @@ header { padding-block:6px; }
   background:transparent;
   box-shadow:none;
 }
-#settings:hover, #settings:focus-visible { color:#ffc581; }
+#album:hover, #album:focus-visible, #settings:hover, #settings:focus-visible { color:#ffc581; }
 .settings > button {
   display:block;
   margin:8px 0;
@@ -283,6 +281,105 @@ header { padding-block:6px; }
   #narration { font-size:15px; margin-top:6px; }
   .morning { padding-bottom:0; }
 }
+
+/* One rail for both owned food and purchases. Keep the ends in reach. */
+.storyline { display:flex; align-items:center; gap:10px; }
+#msg { flex:1; }
+#discard { flex:none; padding:10px 8px; font-size:14px; color:#fff8dc; background:#8d4531; box-shadow:0 3px #663329; }
+nav { --slot:clamp(46px,14vw,78px); padding-block:8px; }
+nav button,#album,#discard {
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+  user-select:none;
+}
+nav button {
+  flex:none;
+  font-size:15px;
+  padding:0;
+  height:66px;
+  line-height:1.2;
+}
+#end { width:110px; margin-left:auto; }
+#shop { width:62px; }
+#shop svg { display:block; margin:0 auto 6px; }
+#shop[aria-pressed=true] { background:#ffb76c; }
+#shop[aria-pressed=true] svg { display:none; }
+#shop[aria-pressed=true]::before { content:'←'; display:block; font-size:22px; margin-bottom:2px; }
+#emptyBag { color:#d0e3c9; text-align:center; flex:1; font-size:14px; }
+#foods:not([hidden]) {
+  flex:1;
+  min-width:0;
+  display:flex;
+  gap:4px;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#8eb6a3 transparent;
+  padding:2px 0 5px;
+}
+.slot {
+  position:relative;
+  width:var(--slot);
+  min-width:56px;
+  color:#fff2ce;
+  background:#29544b;
+  box-shadow:0 3px #0f302c;
+  font-size:clamp(12px,3vw,15px);
+  font-variant-numeric:tabular-nums;
+}
+.slot:focus-visible { outline:2px solid white; outline-offset:-3px; }
+.slot canvas {
+  margin:8px auto 0;
+  width:32px;
+  height:auto;
+  pointer-events:none;
+}
+.slot span { display:block; white-space:nowrap; }
+.slot small {
+  position:absolute;
+  right:3px;
+  top:2px;
+  font-size:12px;
+  font-weight:700;
+  line-height:1;
+}
+.slot.stale { background:#ddc49e; color:#453223; min-width:60px; }
+.slot em {
+  position:absolute;
+  left:1px;
+  top:1px;
+  color:#86311b;
+  font-size:11px;
+  font-style:normal;
+}
+.slot[aria-pressed=true] {
+  background:#ffeab9;
+  color:#263c34;
+  box-shadow:inset 0 0 0 3px #ffa654,0 3px #be763e;
+}
+.slot[aria-pressed=true] small { top:4px; right:4px; }
+.slot[aria-pressed=true] em { top:3px; left:3px; }
+.slot.stale[aria-pressed=true] { background:#ffce82; box-shadow:inset 0 0 0 3px #fff1bc,0 3px #be763e; }
+.buying .slot { background:#ffedc7; color:#293e38; }
+.buying .slot canvas { margin:0 auto; width:26px; }
+.buying .slot small { position:static; display:block; font-size:14px; color:#904021; margin-top:2px; }
+.buying .slot:disabled { opacity:.62; cursor:default; }
+@media(max-width:600px) {
+  nav { gap:4px; --slot:clamp(46px, calc((100vw - 146px) / 5), 70px); }
+  #shop { width:46px; }
+  #end { width:60px; padding-inline:5px; text-wrap:balance; }
+  #foods { scrollbar-width:none; }
+  .storyline { padding:12px; }
+  .slot { min-width:48px; }
+}
+@media(max-width:370px) {
+  header { gap:2px; font-size:14px; }
+  header b { font-size:17px; letter-spacing:1px; }
+  #album,#settings { width:38px; }
+  #end { width:54px; font-size:14px; }
+  #shop { width:44px; }
+  #foods:not([hidden]) { gap:3px; }
+}
 </style>
 </head>
 <body>
@@ -301,6 +398,12 @@ header { padding-block:6px; }
   <main>
     <header>
       <b>明天見</b><span id="date"></span><span id="cash"></span>
+      <button id="album" type="button" title="相簿" aria-label="相簿" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true">
+          <path fill-rule="evenodd" d="M4 2H24V19H4ZM6 4V17H22V4Z"/>
+          <path d="M0 6H2V21H19V23H0ZM7 15V13H9V11H11V9H13V11H15V13H17V12H19V14H21V16H7ZM17 6H20V9H17Z"/>
+        </svg>
+      </button>
       <button id="settings" type="button" title="設定" aria-label="設定" aria-haspopup="dialog">
         <svg viewBox="0 0 20 20" width="24" height="24" fill="currentColor" aria-hidden="true">
           <path fill-rule="evenodd" d="M8 0h4v3h2V2h2v2h2v2h-1v2h3v4h-3v2h1v2h-2v2h-2v-1h-2v3H8v-3H6v1H4v-2H2v-2h1v-2H0V8h3V6H2V4h2V2h2v1h2z M8 6h4v1h1v1h1v4h-1v1h-1v1H8v-1H7v-1H6V8h1V7h1z"/>
@@ -314,11 +417,19 @@ header { padding-block:6px; }
       <span id="place"></span>
       <button id="park">公園廣場</button>
     </footer>
-    <section id="msg" aria-live="polite"></section>
-    <nav>
-      <button id="shop">購買</button>
-      <button id="feed">餵食</button>
-      <button id="album">相簿</button>
+    <section class="storyline">
+      <span id="msg" aria-live="polite"></span>
+      <button id="discard" hidden>丟棄一份</button>
+    </section>
+    <nav aria-label="物品與月份">
+      <button id="shop" aria-pressed="false" aria-controls="foods">
+        <svg viewBox="0 0 22 18" width="22" height="18" fill="currentColor" aria-hidden="true">
+          <path d="M0 0H5V3H21V6H20V9H19V12H5V9H4V6H3V2H0ZM6 14H9V17H6ZM16 14H19V17H16Z"/>
+        </svg>
+        <span id="shopLabel">購買</span>
+      </button>
+      <div id="foods" role="group" aria-label="隨身食物"></div>
+      <span id="emptyBag" hidden>手邊沒有食物了。</span>
       <button id="end">進入下一月</button>
     </nav>
   </main>
@@ -2598,12 +2709,7 @@ module.exports={domestic,canInteract,carryX,acceptsTouch,level,meal,hint,interac
 const journal=require('./journal');
 const care=require('./care');
 
-const {
-  foods,
-  allowance,
-  months
-} = require('./catalog');
-const {labels,ids}=require('./freshness');
+const {months}=require('./catalog');
 function dialogs(doc,host) {
   const main = doc.querySelector('main');
   const dialog = doc.getElementById('d');
@@ -2635,33 +2741,6 @@ function dialogs(doc,host) {
   }
   const summerUI=require('./summer-ui')({dialog,element,button,show,host});
   const settingsUI=require('./settings-ui')({element,button,present,show,photo,summerUI});
-  function inventory(state, shop, choose, discard) {
-    const title = element('h3', shop ? '購買　NT$ ' + state.money : '餵食');
-    const rows = foods.flatMap(({
-      name,
-      price
-    }, id) => {
-      if (!shop && !state.bag[id]) return [];
-      const row = element('div', name + ' × ' + state.bag[id]);
-      row.append(shop && !price ? '早餐附贈' : button(shop ? '$' + price + ' 購買' : '選用', () => choose(id), shop ? state.money < price : !state.bag[id]));
-      return row;
-    });
-    if (!shop) {
-      for (const id of ids) {
-        if (!state.spoiled?.[id]) continue;
-        const row=element('div',labels[id]+' × '+state.spoiled[id]);
-        const actions=element('span');
-        actions.className='food-actions';
-        actions.append(button('選用',()=>choose(id,true)),button('丟棄',()=>discard(id)));
-        row.append(actions);
-        rows.push(row);
-      }
-    }
-    if (!rows.length) rows.push(element('p','手邊沒有食物了。'));
-    if (shop) rows.push(element('small','每月有 '+allowance+' 元和一份吐司邊。'));
-    if(shop && care.bill(state).count) rows.push(summerUI.ledger(state));
-    show(title,...rows);
-  }
   function photo(url) {
     const img = element('img');
     img.src = url;
@@ -2787,7 +2866,6 @@ function dialogs(doc,host) {
   }
   return {
     ...summerUI,...settingsUI,conversation,finale,
-    inventory,
     album,
     confirmMonth,
     review,
@@ -3300,6 +3378,105 @@ function drawFood({R,oval},food) {
 module.exports=drawFood;
 
 },
+"./food-toolbar": function(module, require) {
+'use strict';
+const {foods,allowance}=require('./catalog');
+const {remaining,discard,labels,ids}=require('./freshness');
+const {purchase}=require('./state');
+const {bill}=require('./care');
+const {foodIcon}=require('./renderer');
+
+// Keep each slot mounted so buying, scene updates and selection never reset
+// horizontal scrolling or move keyboard focus to a different food.
+module.exports=function foodToolbar(doc,game,update,blocked) {
+  const {state}=game;
+  const get=id=>doc.getElementById(id);
+  const rail=get('foods'),shop=get('shop'),remove=get('discard');
+  let shopping=false,stockScroll=0;
+  function budget() {
+    const {count,due,balance}=bill(state);
+    return count ? '家中 '+count+' 隻，每月 '+due+' 元。月底'+
+      (balance<0?'還差 '+(-balance):'剩 '+balance)+' 元。' :
+      '每月有 '+allowance+' 元和一份吐司邊。';
+  }
+  function toggle() {
+    if(blocked() || state.done) return;
+    if(!shopping) stockScroll=rail.scrollLeft;
+    shopping=!shopping;
+    const back=game.selected ? hint() : '收起了零錢。';
+    update(shopping?'購買中，點商品買一份。'+budget():back);
+    rail.scrollLeft=shopping?0:stockScroll;
+  }
+  function hint() {
+    return '手裡拿著'+game.selected.name+'。再點一次或點天空就能收起來。';
+  }
+  function pick(item) {
+    if(blocked() || state.done) return;
+    if(shopping) {
+      if(!item.spoiled && purchase(state,item.id))
+        update(item.name+'已買好，現在有 '+remaining(state,item)+' 份。'+budget());
+      return;
+    }
+    if(!remaining(state,item)) return;
+    game.selected=game.selected===item ? null : item;
+    update(game.selected?hint():'把食物收起來了。');
+  }
+  function slot(id,spoiled=false) {
+    const {name,price}=foods[id];
+    const item={id,spoiled,name:spoiled?labels[id]:name};
+    const button=doc.createElement('button');
+    button.type='button';
+    button.className=spoiled?'slot stale':'slot';
+    const icon=doc.createElement('canvas');
+    icon.width=48;
+    icon.height=44;
+    foodIcon(icon,id,spoiled);
+    const label=doc.createElement('span');
+    label.textContent=name;
+    const badge=doc.createElement('small');
+    if(spoiled){
+      const status=doc.createElement('em');
+      status.textContent=item.name.slice(name.length+1,-1);
+      button.append(status);
+    }
+    button.append(icon,label,badge);
+    button.onclick=()=>pick(item);
+    rail.append(button);
+    return ()=>{
+      const n=remaining(state,item);
+      button.hidden=shopping ? spoiled || !price : !n;
+      if(button.hidden) return false;
+      button.disabled=shopping && state.money<price;
+      button.ariaPressed=shopping?null:String(game.selected===item);
+      button.ariaLabel=shopping?'購買'+name+'，'+price+' 元，已有 '+n+' 份':item.name+' × '+n;
+      badge.textContent=shopping?'$'+price:'×'+n;
+      return true;
+    };
+  }
+  const slots=[...foods.map((_,id)=>slot(id)),...ids.map(id=>slot(id,true))];
+  shop.onclick=toggle;
+  remove.onclick=()=>{
+    const item=game.selected;
+    if(blocked() || shopping || !item?.spoiled || !discard(state,item.id)) return;
+    if(!remaining(state,item)) game.selected=null;
+    update('丟掉了一份'+item.name+'。');
+  };
+  function render() {
+    shop.hidden=state.done;
+    shop.ariaPressed=String(shopping);
+    get('shopLabel').textContent=shopping?'返回':'購買';
+    rail.className=shopping?'buying':'';
+    rail.ariaLabel=shopping?'商品':'隨身食物';
+    let count=0;
+    for(const refresh of slots) if(refresh()) count++;
+    rail.hidden=state.done || !count;
+    get('emptyBag').hidden=state.done || count>0;
+    remove.hidden=state.done || shopping || !game.selected?.spoiled;
+  }
+  return {render,hint,shopping:()=>shopping,close:()=>{if(shopping) toggle();}};
+};
+
+},
 "./freshness": function(module, require) {
 "use strict";
 const journal=require('./journal');
@@ -3539,9 +3716,8 @@ module.exports={draw,patches};
 },
 "./interactions": function(module, require) {
 'use strict';
-const {foods}=require('./catalog');
-const {purchase,placeFood}=require('./state');
-const {remaining,discard,labels,dropLabel}=require('./freshness');
+const {placeFood}=require('./state');
+const {remaining,dropLabel}=require('./freshness');
 const uncle=require('./uncle');
 const wetland=require('./wetland');
 const visitors=require('./park-visitors');
@@ -3552,35 +3728,14 @@ const journal=require('./journal');
 const story=require('./story');
 
 // A cancelled month change leaves the selected food ready for placement.
-module.exports=function interactions(game,{ui,view,update,end}) {
+module.exports=function interactions(game,{ui,view,update,end,toolbar}) {
   const {state}=game;
-  function placementHint() {
-    return '手裡拿著'+game.selected.name+'。點天空可以收起來。';
-  }
   function turn() {
     require('./pursuit').stop(game.world);
     state.p = 1 - state.p;
     const arrival=state.p ? uncle.arrival(state) : '長椅旁傳來窸窣聲。';
-    update(game.selected ? placementHint() : arrival);
+    update(game.selected ? toolbar.hint() : arrival);
     view.draw(state,game.world);
-  }
-  function inventory(shop) {
-    if (state.done) return end();
-    ui.inventory(state, shop, (id,spoiled=false) => {
-      if (shop) {
-        if (purchase(state, id)) update(foods[id].name + '已買好。');
-        inventory(true);
-      } else {
-        game.selected = {id,spoiled,name:spoiled ? labels[id] : foods[id].name};
-        update(placementHint());
-      }
-    }, id => {
-      if (discard(state,id)) {
-        if (game.selected && !remaining(state,game.selected)) game.selected=null;
-        update('丟掉了一份'+labels[id]+'。');
-      }
-      inventory(false);
-    });
   }
   function foodAt(x,y) {
     return state.drops.findIndex(f => f.p === state.p && Math.hypot(x - f.x, y - f.y + (f.i === 4 ? 6 : 2)) < (f.i === 4 ? 11 : 9));
@@ -3590,7 +3745,7 @@ module.exports=function interactions(game,{ui,view,update,end}) {
   }
   function touchTarget(x,y) {
     const {world}=game;
-    if (state.done || game.selected || foodAt(x,y)>=0) return null;
+    if (state.done || toolbar.shopping() || game.selected || foodAt(x,y)>=0) return null;
     const observation=observationAt(x,y);
     if(observation) return {observation};
     const a=story.target(state,world,x,y);
@@ -3599,13 +3754,14 @@ module.exports=function interactions(game,{ui,view,update,end}) {
   function interact(x,y,action,carryDx,pressedAnimal) {
     const {world}=game;
     if (state.done) return end();
+    if (toolbar.shopping()) return toolbar.close();
     if (game.selected !== null) {
       if (y < 65) {
         game.selected = null;
         return update('已取消餵食，食物還留著。');
       }
       const losses=state.lostFish||0;
-      if (!placeFood(state, game.selected.id, x, y, game.selected.spoiled)) return update(placementHint());
+      if (!placeFood(state, game.selected.id, x, y, game.selected.spoiled)) return update(toolbar.hint());
       if (!remaining(state,game.selected)) game.selected=null;
       const reaction=require('./autumn').breakPromise(state,state.p);
       if(reaction) return update(reaction);
@@ -3614,7 +3770,7 @@ module.exports=function interactions(game,{ui,view,update,end}) {
         world.quiet=world.time+45;
         return update(uncle.reaction(state));
       }
-      if (game.selected) return update(placementHint());
+      if (game.selected) return update(toolbar.hint());
       return update('食物放好了。點剩下的食物可以清理。');
     }
     const at=foodAt(x,y);
@@ -3648,7 +3804,7 @@ module.exports=function interactions(game,{ui,view,update,end}) {
     world.quiet=world.time+24;
     view.draw(state,world);
   }
-  return {turn,inventory,touchTarget,interact};
+  return {turn,touchTarget,interact};
 };
 
 },
@@ -3949,7 +4105,7 @@ const summer=require('./summer');
 const uncle=require('./uncle');
 const {eutrophic,isAcute}=require('./ecology');
 const storage=require('./storage');
-const {remaining}=require('./freshness');
+const foodToolbar=require('./food-toolbar');
 const renderer=require('./renderer');
 const dialogs=require('./dialogs');
 const interactions=require('./interactions');
@@ -3969,7 +4125,7 @@ function mount(doc, host) {
   function update(text) {
     get('date').textContent = months[state.m-1] + (state.done ? ' · 完' : '');
     get('end').textContent=state.done?'結局回顧':state.m===12?'年度回顧':'進入下一月';
-    get('feed').textContent=game.selected ? '餵食 ×'+remaining(state,game.selected) : '餵食';
+    toolbar.render();
     get('cash').textContent = state.care?.debt?'欠 '+state.care.debt+' 元':'NT$ '+state.money;
     get('place').textContent = state.p ? '街角池塘' : '公園廣場';
     get('place').hidden=state.m>=6;
@@ -3979,7 +4135,9 @@ function mount(doc, host) {
     get('msg').textContent = text + (store.save(state) ? '' : '（無法儲存，本次進度可能遺失）');
   }
   const {monthOpening,care,end,settings}=monthFlow(game,{doc,host,store,ui,view,update});
-  const {turn,inventory,touchTarget,interact}=interactions(game,{ui,view,update,end});
+  const blocked=()=>ui.paused() || !!pressing();
+  const toolbar=foodToolbar(doc,game,update,blocked);
+  const {turn,touchTarget,interact}=interactions(game,{ui,view,update,end,toolbar});
   const pressing=gestures(canvas,host,{
     enabled:()=>!ui.paused(),
     target:touchTarget,
@@ -3989,14 +4147,14 @@ function mount(doc, host) {
   });
   function bind(id,action) {
     get(id).onclick=event=>{
-      if (!ui.paused() && !pressing()) action(event);
+      if(blocked()) return;
+      toolbar.close();
+      action(event);
     };
   }
   bind('settings',settings);
   bind('pond',turn);
   bind('park',turn);
-  bind('shop',()=>inventory(true));
-  bind('feed',()=>inventory(false));
   bind('album',()=>ui.album(state));
   bind('care',care);
   bind('end',end);
@@ -4012,7 +4170,7 @@ function mount(doc, host) {
   if(firstVisit) opening(enter);
   else enter();
   host.setInterval(() => {
-    if (state.done || doc.hidden || ui.paused()) return;
+    if (state.done || doc.hidden || ui.paused() || toolbar.shopping()) return;
     const {world}=game;
     const press=pressing();
     const before=state.pondFeedings, parkBefore=state.auntFeedings;
@@ -4831,6 +4989,9 @@ renderer.prologue=canvas=>{
     art.morning(makePen(background));
   }
   return (time,idle)=>art.draw(pen,time,idle,background);
+};
+renderer.foodIcon=(canvas,i,spoiled)=>{
+  drawFood(makePen(canvas),{x:11,y:i===4?17:i===3?16:14,n:7,i,spoiled});
 };
 module.exports = renderer;
 
