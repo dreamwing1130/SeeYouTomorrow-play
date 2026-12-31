@@ -928,26 +928,69 @@ module.exports={
 },
 "./animals/dove/art": function(module, require) {
 'use strict';
-function draw({R,oval},a,t) {
-  const rose='#d9a18b',wing='#86584c',ink='#392e3b';
-  const nod=a.eat?Math.round(2+2*Math.sin(t*.85)):0;
-  const x=2+Math.round(a.foot*.5+nod*.5),y=-13+nod;
-  if(!a.flying) for(const side of [-1,1]) R(side*(2+a.foot*.5),-4,1,4,ink);
-  R(-12,-7,7,3,wing);
-  oval(0,-6,7,4,rose);
-  R(x,y,6,7,rose);
-  R(x+4,y+1,2,2,ink);
-  R(x+6,y+3,3,2,ink);
-  R(x-1,y+4,5,3,ink);
-  R(x,y+5,1,1,'#fffce3');
-  R(x+2,y+5,1,1,'#fffce3');
-  R(-6,-7,7,3,wing);
+const {stroke}=require('./animals/bird-pen');
+const ink='#302834',rim='#fff5d9',rose='#db9e89',wing='#996955',flight='#5e4546';
+
+function tail(p,flying) {
+  const y=flying?-8:-4;
+  stroke(p,-17,y,-5,-8,4,rim);
+  stroke(p,-15,y,-5,-8,3,ink);
+  stroke(p,-16,y-1,-5,-9,2,flight);
+}
+
+function feathers(p,a) {
+  const {R,oval}=p;
   if(a.flying) {
-    const flap=a.wing<0?-1:1;
-    for(let n=1;n<5;n++) R(-6-n,-7+flap*n*2,7-n,3,wing);
+    for(let k=0;k<14;k++) {
+      const y=-10+Math.round(k*a.wing);
+      R(-6-k*.6,y,10-k*.45,2,k>9?flight:k===9?'#dfaf88':wing);
+    }
+    return;
+  }
+  R(-10,-9,8,3,flight);
+  oval(-3,-9,6,3.5,wing);
+  R(-7,-8,7,2,'#794f47');
+  for(const x of [-7,-4,-1]) {
+    R(x,-10,2,1,'#d3a57e');
+    R(x+1,-9,1,1,'#654342');
   }
 }
-module.exports={draw,fluff:'#d9a18b',handOffset:12};
+
+// The black half-collar follows the nape when the head dips to the ground.
+function head(p,a,t) {
+  const {R,oval}=p;
+  const dip=a.eat ? (1+Math.sin(t*.85))/2 : 0;
+  const bob=a.flying?2:a.foot;
+  const x=6+bob+Math.round(dip*5);
+  const y=-16+Math.round(dip*11)+(a.flying?4:Math.abs(bob)*.5);
+  stroke(p,2,-11,x-3,y,6,rose);
+  oval(x,y,4,3.5,'#c1b3b2');
+  R(x-2,y-3,5,1,'#ded2c9');
+  R(x+1,y-1,2.5,2.5,'#f4ad52');
+  R(x+1.5,y-.5,1.5,1.5,ink);
+  const tip=Math.round(dip*3);
+  stroke(p,x+4,y+.5,x+7,y+1+tip,1.5,ink);
+  const u=x-5,v=y+2-Math.round(5*dip);
+  R(u,v,4,5,ink);
+  R(u+4,v+1,1,3,ink);
+  for(const [dx,dy] of [[.5,.5],[2.5,1],[1.5,2.5],[3.5,3],[.5,4]]) R(u+dx,v+dy,1,1,rim);
+}
+
+function draw(p,a,t) {
+  const {R,oval}=p;
+  if(!a.flying) for(const side of [-1,1]){
+    const x=side*2+side*a.foot*.5;
+    const lift=a.moving && side*Math.cos(a.phase)>.5?1:0;
+    R(x,-5,1,5-lift,'#8b4342');
+    R(x-.5,-lift,3,1,'#8b4342');
+  }
+  tail(p,a.flying);
+  oval(0,-7,8,4.5,rose);
+  oval(0,-4.5,5,1.5,'#f2ceb0');
+  head(p,a,t);
+  feathers(p,a);
+}
+module.exports={draw,fluff:rose,faceLeft:a=>a.j%2===1,handOffset:15};
 
 },
 "./animals/dove/behavior": function(module, require) {
@@ -956,16 +999,17 @@ const {DOVE}=require('./catalog');
 const {flockBird}=require('./animals/land');
 const growth=require('./park-growth');
 
+// Stagger the resting spots so the birds remain distinct from the sparrows.
+const sites=[[62,121],[110,137],[267,124],[164,155],[43,157],[256,158]];
 function homes(s,h) {
-  return Array.from({length:growth.count(s,DOVE,h)},(_,j)=>
-    [DOVE,62+(j%3)*105,121+Math.floor(j/3)*29,j]);
+  return sites.slice(0,growth.count(s,DOVE,h)).map(([x,y],j)=>[DOVE,x,y,j]);
 }
 module.exports={
-  ...flockBird,kind:'dove',speed:.72,range:53,pause:28,hop:.6,homes,
+  ...flockBird,kind:'dove',edge:18,speed:.72,range:53,pause:28,hop:.6,homes,
   visitor:{firstWave:2,wait:1,batch:2,interval:7,limit:2,entryY:n=>45+n%3*8},
   diet:{interest:[3,1,1,2,0],risk:[2,1,1,0,0]},
   signs:['牠縮著脖子，站在草叢旁。','牠蓬起羽毛，走了兩步又停下來。','牠伏在草地上，飛不起來了。'],
-  first:()=>'斑鳩走一步，頭就跟著點一下。黑色的頸斑上，綴著一圈白點。'
+  first:()=>'珠頸斑鳩走一步，頭就往前探一下。牠一轉身，脖子後面露出一小片黑底白點。'
 };
 
 },
@@ -4334,7 +4378,7 @@ module.exports={branches,draw};
 'use strict';
 const {SQUIRREL,DOVE,months}=require('./catalog');
 
-// 三個沒有取食的月份，或一個有取食的月份，增加一個常駐位置。
+// 存檔仍以三點代表一個位置。松鼠每三個月、斑鳩每兩個月自然增加一隻。
 // 既有存檔只承接當時已開放的位置，不重新推算歷史月份。
 const interval=3;
 const limits={[SQUIRREL]:4,[DOVE]:6};
@@ -4350,8 +4394,12 @@ function settle(s) {
   if(s.m===months.length || s.autumn?.crisis || s.autumn?.empty) return;
   const next={};
   for(const id of species) {
-    const gain=s.vis[id]?interval:1;
-    next[id]=Math.min(limits[id]*interval,progress(s,id,s.h)+gain);
+    const current=progress(s,id,s.h);
+    const partial=current%interval;
+    // 舊版斑鳩已有一或兩點進度時，下次自然增加都補足這一格。
+    const natural=id===DOVE && partial ? interval-partial : 1;
+    const gain=s.vis[id] ? interval : natural;
+    next[id]=Math.min(limits[id]*interval,current+gain);
   }
   s.parkGrowth=next;
 }
