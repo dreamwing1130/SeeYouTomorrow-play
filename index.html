@@ -327,6 +327,35 @@ header { padding-block:6px; }
   <script>(() => {
   'use strict';
   const modules = {
+"./animals/barbet/art": function(module, require) {
+'use strict';
+function draw({R,oval},t,b) {
+  const green='#63d434',ink='#302838',y=b.calling?-13:-12;
+  R(-10,-7,6,3,green);
+  oval(0,-5,7,4,green);
+  R(-5,-7,7,3,'#0c6845');
+  R(2,y,7,6,'#229de7');
+  R(3,y+5,6,b.calling?5:4,'#ffda26');
+  R(2,y,3,2,'#ee4d30');
+  R(6,y+2,2,2,ink);
+  R(9,y+2,4,2,ink);
+  if(b.calling) R(9,y+5,3,1,ink);
+}
+module.exports={draw};
+
+},
+"./animals/barbet/behavior": function(module, require) {
+'use strict';
+const id='barbet';
+const note='樹上傳來一聲「叩、叩、叩」。五色鳥仰起頭，喉嚨底下的黃羽毛跟著一鼓一鼓。';
+function pose(t) {
+  const phase=t%86;
+  const calling=phase<24 && phase%8<4;
+  return {id,x:89,y:34,w:15,h:19,calling,left:phase>54};
+}
+module.exports={id,note,pose};
+
+},
 "./animals/bird-pen": function(module, require) {
 'use strict';
 const ink='#172c3b',ivory='#fffce3',shadow='#23556877';
@@ -366,6 +395,45 @@ function catchFish(p,b,x,y) {
   });
 }
 module.exports={ink,ivory,stroke,eye,ripple,catchFish};
+
+},
+"./animals/black-bulbul/art": function(module, require) {
+'use strict';
+const {stroke}=require('./animals/bird-pen');
+function draw(p,t,b) {
+  const {R,oval}=p,ink='#232235',slate='#41415b',red='#ff4426';
+  for(const x of [-3,1]){
+    R(x,-4,1.5,4,red);
+    R(x,-1,3,1,red);
+  }
+  stroke(p,-15,b.calling?-4:-7,-5,-7,3,ink);
+  oval(0,-7,7,4,ink);
+  oval(-2,-8,5,2.5,slate);
+  R(-8,-8,6,2,slate);
+  R(-4,-10,5,1,'#747188');
+  const y=b.calling?-14:-13;
+  oval(5,y+2,4,4,ink);
+  R(-1,y-2,6,2,ink);
+  R(0,y-3,2,1,ink);
+  R(6,y+1,1.5,1.5,'#fff2be');
+  R(9,y+1,5,2,red);
+  R(9,y+(b.calling?4:3),3,1,red);
+}
+module.exports={draw};
+
+},
+"./animals/black-bulbul/behavior": function(module, require) {
+'use strict';
+const {unit,arc}=require('./animals/motion');
+const id='blackBulbul';
+const note='樹下傳來一聲像貓叫的聲音。紅嘴黑鵯跳到枝頭，又張開了鮮紅的嘴。';
+function pose(t) {
+  const phase=t%142;
+  const hop=unit(phase,42,8)-unit(phase,111,8);
+  const calling=phase<7 || (phase>=18 && phase<23);
+  return {id,x:254-15*hop,y:82-6*arc(hop),w:17,h:18,left:phase<84,calling};
+}
+module.exports={id,note,pose};
 
 },
 "./animals/cat/art": function(module, require) {
@@ -514,6 +582,58 @@ module.exports={
   first:()=>'「看你一身橘，就叫小橘吧。」牠伸了個懶腰。',
   petted:who=>who+'瞇起眼睛，用臉頰蹭了蹭你的手。'
 };
+
+},
+"./animals/crested-goshawk/art": function(module, require) {
+'use strict';
+const {stroke}=require('./animals/bird-pen');
+function draw(p,t,b) {
+  const {R,oval}=p,ink='#302938',wing='#524c53',grey='#71686a',buff='#fff2cd',gold='#ffbe31';
+  stroke(p,-6,-8,-14,5,5,ink);
+  for(let k=0;k<3;k++) R(-14+2*k,6-4*k,5,2,'#b8aba2');
+  for(const x of [-3,3]){
+    R(x,-5,2,5,gold);
+    R(x-1,-1,5,1.5,gold);
+  }
+  oval(0,-12,9,10,wing);
+  oval(3,-12,6,9,buff);
+  for(let k=0;k<4;k++) R(0,-15+3*k,9-Math.abs(k-1),1.5,'#a05636');
+  oval(-4,-13,5,8,wing);
+  R(-9,-13,6,8,wing);
+  R(-8,-6,4,4,ink);
+  R(-7,-16,5,2,grey);
+  R(-8,-12,4,1,grey);
+  p.scaled(2+Math.round(2*b.dip),-22+Math.round(3*b.dip),1,q=>{
+    if(b.look) q.g.scale(-1,1);
+    stroke(q,-4,-3,-11,b.crest?-7:-4,2,ink);
+    q.oval(0,0,6,5,wing);
+    q.R(-2,2,7,3,buff);
+    q.R(0,1,2,4,ink);
+    q.R(2,-2,3,3,gold);
+    q.R(3,-1,1.5,1.5,ink);
+    q.R(2,-3,5,1,grey);
+    q.R(6,0,3,2,gold);
+    q.R(9,1,2,3,ink);
+    q.R(8,4,2,1,ink);
+  });
+}
+module.exports={draw};
+
+},
+"./animals/crested-goshawk/behavior": function(module, require) {
+'use strict';
+const {unit,arc}=require('./animals/motion');
+const id='crestedGoshawk';
+const note='鳳頭蒼鷹收緊了爪子。身子沒動，頭卻轉了過來。後腦那撮羽毛被風吹得翹了起來。';
+function pose(t) {
+  const phase=t%194;
+  return {id,x:135,y:37,w:17,h:30,look:phase>=66 && phase<131,
+    dip:arc(unit(phase,34,17)),crest:phase%51<12};
+}
+function hit(b,x,y) {
+  return x>=b.x-17 && x<=b.x-4 && y>b.y && y<=b.y+11;
+}
+module.exports={id,note,pose,hit};
 
 },
 "./animals/dog/art": function(module, require) {
@@ -692,6 +812,49 @@ module.exports={
   petted:who=>'你摸了摸'+who+'的頭。手才停下來，牠又往上頂了一下。',
   acute:food=>food.i===3,
   acuteLine:who=>who+'吞下了水果裡的葡萄。'
+};
+
+},
+"./animals/dove/art": function(module, require) {
+'use strict';
+function draw({R,oval},a,t) {
+  const rose='#d9a18b',wing='#86584c',ink='#392e3b';
+  const nod=a.eat?Math.round(2+2*Math.sin(t*.85)):0;
+  const x=2+Math.round(a.foot*.5+nod*.5),y=-13+nod;
+  if(!a.flying) for(const side of [-1,1]) R(side*(2+a.foot*.5),-4,1,4,ink);
+  R(-12,-7,7,3,wing);
+  oval(0,-6,7,4,rose);
+  R(x,y,6,7,rose);
+  R(x+4,y+1,2,2,ink);
+  R(x+6,y+3,3,2,ink);
+  R(x-1,y+4,5,3,ink);
+  R(x,y+5,1,1,'#fffce3');
+  R(x+2,y+5,1,1,'#fffce3');
+  R(-6,-7,7,3,wing);
+  if(a.flying) {
+    const flap=a.wing<0?-1:1;
+    for(let n=1;n<5;n++) R(-6-n,-7+flap*n*2,7-n,3,wing);
+  }
+}
+module.exports={draw,fluff:'#d9a18b',handOffset:12};
+
+},
+"./animals/dove/behavior": function(module, require) {
+'use strict';
+const {DOVE}=require('./catalog');
+const {flockBird}=require('./animals/land');
+const growth=require('./park-growth');
+
+function homes(s,h) {
+  return Array.from({length:growth.count(s,DOVE,h)},(_,j)=>
+    [DOVE,62+(j%3)*105,121+Math.floor(j/3)*29,j]);
+}
+module.exports={
+  ...flockBird,kind:'dove',speed:.72,range:53,pause:28,hop:.6,homes,
+  visitor:{firstWave:2,wait:1,batch:2,interval:7,limit:2,entryY:n=>45+n%3*8},
+  diet:{interest:[3,1,1,2,0],risk:[2,1,1,0,0]},
+  signs:['牠縮著脖子，站在草叢旁。','牠蓬起羽毛，走了兩步又停下來。','牠伏在草地上，飛不起來了。'],
+  first:()=>'斑鳩走一步，頭就跟著點一下。黑色的頸斑上，綴著一圈白點。'
 };
 
 },
@@ -1044,6 +1207,48 @@ const submerged=b=>b.dip===1;
 module.exports={id,note,pose,submerged};
 
 },
+"./animals/malayan-night-heron/art": function(module, require) {
+'use strict';
+const {stroke}=require('./animals/bird-pen');
+function draw(p,t,b) {
+  const {R,oval}=p,ink='#302838',rust='#ca753b';
+  for(const side of [-1,1]) {
+    const x=side*(2+Math.round(b.step));
+    R(x,-10,2,10-Math.max(0,Math.round(2*side*b.step)),'#635334');
+  }
+  R(-11,-15,6,3,ink);
+  oval(0,-13,9,5,rust);
+  R(-7,-15,9,4,'#884229');
+  const x=5+Math.round(9*b.reach),y=-23+Math.round(20*b.reach);
+  stroke(p,3,-16,x-2,y,4,rust);
+  R(x-3,y-3,9,7,rust);
+  R(x-6,y-4,11,3,ink);
+  R(x+2,y-1,2,2,ink);
+  R(x+6,y,7,2,ink);
+  if(b.worm) R(x+11,y+2,1,4,'#c54e42');
+}
+module.exports={draw};
+
+},
+"./animals/malayan-night-heron/behavior": function(module, require) {
+'use strict';
+const {arc,unit,ease}=require('./animals/motion');
+const id='malayanHeron';
+const note='黑冠麻鷺一動也不動。草葉顫了一下，牠忽然低頭，從土裡拉出一條蚯蚓。';
+function pose(t) {
+  const phase=t%240,u=phase%120;
+  const walk=ease(unit(u,0,38));
+  const reach=ease(unit(u,64,5))-ease(unit(u,71,10));
+  return {id,x:228+46*(phase>=120?1-walk:walk),y:146+3*arc(walk),left:phase>=120,
+    w:18,h:36,reach,step:Math.sin(8*Math.PI*walk),worm:u>70 && u<89};
+}
+function hit(b,x,y) {
+  const billX=b.x+(b.left?-1:1)*(18+8*b.reach);
+  return Math.hypot(x-billX,y-b.y+24-23*b.reach)<9;
+}
+module.exports={id,note,pose,hit};
+
+},
 "./animals/moorhen/art": function(module, require) {
 'use strict';
 const {ink,ivory,stroke,eye,ripple}=require('./animals/bird-pen');
@@ -1334,7 +1539,7 @@ module.exports={
 },
 "./animals/registry": function(module, require) {
 'use strict';
-const {CAT,WHITE,BLACK,SPOTTED,SPARROW,ORIOLE,FISH,PIGEON,SQUIRREL}=require('./catalog');
+const {CAT,WHITE,BLACK,SPOTTED,SPARROW,ORIOLE,FISH,PIGEON,SQUIRREL,DOVE}=require('./catalog');
 const {tilapia}=require('./school');
 const dog=require('./animals/dog/behavior');
 const greyFish=require('./animals/tilapia/behavior');
@@ -1347,7 +1552,8 @@ const residents={
   [ORIOLE]:require('./animals/oriole/behavior'),
   [FISH]:require('./animals/koi/behavior'),
   [PIGEON]:require('./animals/pigeon/behavior'),
-  [SQUIRREL]:require('./animals/squirrel/behavior')
+  [SQUIRREL]:require('./animals/squirrel/behavior'),
+  [DOVE]:require('./animals/dove/behavior')
 };
 function behavior(i,j=0) {
   return i===FISH && tilapia(j) ? greyFish : residents[i];
@@ -1359,7 +1565,7 @@ function parkSlots(state) {
   const h=state.done && state.finalResidents || state.h;
   const [firstCat,...otherCats]=residents[CAT].homes(state);
   const slots=[firstCat,...dog.homes(state),...otherCats];
-  for(const id of [ORIOLE,SPARROW,PIGEON,SQUIRREL]) slots.push(...residents[id].homes(state,h));
+  for(const id of [ORIOLE,SPARROW,PIGEON,SQUIRREL,DOVE]) slots.push(...residents[id].homes(state,h));
   return slots;
 }
 function returningSlots(state) {
@@ -1481,14 +1687,65 @@ module.exports={draw};
 'use strict';
 const {SQUIRREL}=require('./catalog');
 const {ground}=require('./animals/land');
+const growth=require('./park-growth');
+const sites=[[303,165],[17,138],[203,165],[253,138]];
 module.exports={
   ...ground,kind:'squirrel',approach:8.5,speed:3.2,hop:4,escapeSpeed:10,
-  homes:(s,h)=>h[SQUIRREL] ? [[SQUIRREL,303,165]] : [],
+  homes:(s,h)=>sites.slice(0,growth.count(s,SQUIRREL,h)).map(([x,y],j)=>[SQUIRREL,x,y,j]),
   visitor:{firstWave:2,wait:3,batch:2,interval:6,limit:2,entryY:()=>94},
   diet:{interest:[2,1,0,3,1],risk:[2,1,0,0,1]},
   signs:['牠跑兩步就歇了下來。','牠蜷著身體，一直沒動。','牠抓不牢樹幹，滑回草地上。'],
   first:()=>'松鼠抱著前腳，尾巴在背後晃。'
 };
+
+},
+"./animals/swinhoes-lizard/art": function(module, require) {
+'use strict';
+const {stroke}=require('./animals/bird-pen');
+function draw(p,t,b) {
+  const {R,oval}=p,ink='#38252a',back='#a37035',gold='#ffda65';
+  const lean=Math.round(3*b.push),step=Math.round(2*b.stride);
+  stroke(p,0,-17,4,-10,2,ink);
+  stroke(p,4,-10,2,-4,1.5,ink);
+  stroke(p,2,-4,-4,0,1,ink);
+  for(const side of [-1,1]){
+    for(const leg of [-1,1]){
+      const y=-21+leg*4;
+      const foot=y-2+step*side*leg;
+      stroke(p,0,y,side*6,y+2,2,ink);
+      stroke(p,side*6,y+2,side*8,foot,1.5,ink);
+      R(side*8-1,foot-1,4,1,ink);
+      R(side*8,foot-2,1,2,ink);
+    }
+  }
+  oval(0,-21,4,8,ink);
+  oval(0,-21,3,7,back);
+  R(1,-26,1.5,10,gold);
+  R(-3,-25,1,8,gold);
+  for(const y of [-24,-21,-18]) R(-1,y,2,1,ink);
+  oval(-lean,-28,4,4,ink);
+  R(-4-lean,-29,3,2,'#fff3d8');
+  R(-6-lean,-34,8,5,ink);
+  R(-8-lean,-33,9,3,back);
+  R(-8-lean,-30,7,1,'#fff3d8');
+  R(-4-lean,-33,2,2,gold);
+  R(-4-lean,-33,1,1,ink);
+}
+module.exports={draw};
+
+},
+"./animals/swinhoes-lizard/behavior": function(module, require) {
+'use strict';
+const {unit,arc}=require('./animals/motion');
+const id='swinhoeLizard';
+const note='右邊的樹幹上，有條黃線動了一下。斯文豪氏攀蜥用前腳撐起身子，做了兩下伏地挺身。';
+function pose(t) {
+  const phase=t%164;
+  const climb=unit(phase,16,6)+unit(phase,27,6)-2*unit(phase,125,18);
+  const push=arc(unit(phase,58,10))+arc(unit(phase,74,10));
+  return {id,x:293,y:103-5*climb,w:12,h:36,push,stride:Math.sin(Math.PI*climb)};
+}
+module.exports={id,note,pose};
 
 },
 "./animals/tilapia/art": function(module, require) {
@@ -1528,6 +1785,67 @@ const fish=require('./animals/fish');
 module.exports={
   ...fish,kind:'tilapia',surfaceOffset:9,surfaceName:'灰色的吳郭魚'
 };
+
+},
+"./animals/white-eye/art": function(module, require) {
+'use strict';
+function draw({R,oval},t,b) {
+  const green='#d9e738',ink='#302838',y=b.tilt?-7:-10;
+  R(-9,-7,5,2,green);
+  oval(0,-4,6,3,green);
+  R(-4,-6,6,3,'#538026');
+  R(2,y,6,6,green);
+  R(4,y+1,4,4,'#fffce3');
+  R(5,y+2,2,2,ink);
+  R(8,y+3,3,1,ink);
+}
+module.exports={draw};
+
+},
+"./animals/white-eye/behavior": function(module, require) {
+'use strict';
+const {unit,arc}=require('./animals/motion');
+const id='whiteEye';
+const note='綠繡眼在細枝上跳了兩步，低頭翻看葉背。牠一歪頭，眼睛外面那圈白就露出來了。';
+function pose(t) {
+  const phase=t%108;
+  const move=unit(phase,29,8)-unit(phase,83,8);
+  return {id,x:246-24*move,y:29-8*arc(move),left:phase<62,
+    tilt:phase>44 && phase<58,w:12,h:14};
+}
+module.exports={id,note,pose};
+
+},
+"./animals/woodpecker/art": function(module, require) {
+'use strict';
+function draw({R,oval},t,b) {
+  const ink='#302838',white='#fffce3',x=b.peck?0:-2,y=b.peck?-15:-17;
+  R(1,-5,6,3,ink);
+  R(3,-9,5,2,ink);
+  oval(0,-9,4,6,white);
+  R(-4,-13,5,9,ink);
+  R(-3,-11,3,2,white);
+  R(x,y,7,6,ink);
+  R(x,y,3,2,'#ec4832');
+  R(x+2,y+2,5,3,white);
+  R(x+4,y+2,2,2,ink);
+  R(x+7,y+3,4,1,ink);
+}
+module.exports={draw};
+
+},
+"./animals/woodpecker/behavior": function(module, require) {
+'use strict';
+const {unit}=require('./animals/motion');
+const id='woodpecker';
+const note='小啄木用尾巴撐著樹幹，往上挪了兩步。篤篤篤，又停下來聽了一會兒。';
+function pose(t) {
+  const phase=t%96;
+  const rise=unit(phase,14,3)+unit(phase,20,3)-2*unit(phase,81,10);
+  const peck=phase>=32 && phase<56 && phase%4===0;
+  return {id,x:40,y:94-6*rise,w:12,h:25,peck,left:true};
+}
+module.exports={id,note,pose};
 
 },
 "./aunt-art": function(module, require) {
@@ -1969,7 +2287,8 @@ const CAT = 0,
   ORIOLE = 5,
   FISH = 6,
   PIGEON = 7,
-  SQUIRREL = 8;
+  SQUIRREL = 8,
+  DOVE = 9;
 const dogs = [WHITE, BLACK, SPOTTED];
 const species = [{
   name: '小橘',
@@ -1989,6 +2308,8 @@ const species = [{
   name: '鴿子'
 }, {
   name: '松鼠'
+}, {
+  name: '斑鳩'
 }];
 const months = ['一月', '二月', '三月', '四月', '五月', '六月','七月','八月','九月','十月','十一月','十二月'];
 const allowance = 150;
@@ -2006,7 +2327,8 @@ module.exports = {
   ORIOLE,
   FISH,
   PIGEON,
-  SQUIRREL
+  SQUIRREL,
+  DOVE
 };
 
 },
@@ -3222,6 +3544,7 @@ const {purchase,placeFood}=require('./state');
 const {remaining,discard,labels,dropLabel}=require('./freshness');
 const uncle=require('./uncle');
 const wetland=require('./wetland');
+const visitors=require('./park-visitors');
 const contact=require('./contact');
 const aunt=require('./aunt');
 const {meetingKey}=require('./residents');
@@ -3262,10 +3585,13 @@ module.exports=function interactions(game,{ui,view,update,end}) {
   function foodAt(x,y) {
     return state.drops.findIndex(f => f.p === state.p && Math.hypot(x - f.x, y - f.y + (f.i === 4 ? 6 : 2)) < (f.i === 4 ? 11 : 9));
   }
+  function observationAt(x,y) {
+    return state.p ? wetland.hit(state,game.world.time,x,y) : visitors.hit(state,game.world,x,y);
+  }
   function touchTarget(x,y) {
     const {world}=game;
     if (state.done || game.selected || foodAt(x,y)>=0) return null;
-    const observation=wetland.hit(state,world.time,x,y);
+    const observation=observationAt(x,y);
     if(observation) return {observation};
     const a=story.target(state,world,x,y);
     return a && contact.canInteract(a) ? a : null;
@@ -3305,10 +3631,10 @@ module.exports=function interactions(game,{ui,view,update,end}) {
         view.draw(state,world);
       });
     }
-    const observation=pressedAnimal?.observation ?? wetland.hit(state,world.time,x,y);
+    const observation=pressedAnimal?.observation ?? observationAt(x,y);
     if(observation) {
       world.quiet=world.time+45;
-      return update(wetland.observe(state,observation));
+      return update((state.p?wetland:visitors).observe(state,observation));
     }
     const a=pressedAnimal ?? story.target(state,world,x,y);
     const first=a && !state.met[meetingKey(a)];
@@ -3397,7 +3723,7 @@ function choices(s,month) {
         }
         break;
       }
-      case 'pond': case 'talk': case 'road': case 'route': case 'bill': line=e.line; break;
+      case 'parkBird': case 'pond': case 'talk': case 'road': case 'route': case 'bill': line=e.line; break;
       case 'contact': line=e.action+animalName(e.who)+(e.fled?'，牠嚇跑了':''); break;
       default: continue;
     }
@@ -3804,6 +4130,122 @@ module.exports=function monthFlow(game,{doc,host,store,ui,view,update}) {
   }
   return {monthOpening,care,end,settings};
 };
+
+},
+"./park-bird-art": function(module, require) {
+'use strict';
+const {stroke}=require('./animals/bird-pen');
+const sprites={
+  whiteEye:require('./animals/white-eye/art'),
+  barbet:require('./animals/barbet/art'),
+  malayanHeron:require('./animals/malayan-night-heron/art'),
+  woodpecker:require('./animals/woodpecker/art'),
+  blackBulbul:require('./animals/black-bulbul/art'),
+  swinhoeLizard:require('./animals/swinhoes-lizard/art'),
+  crestedGoshawk:require('./animals/crested-goshawk/art')
+};
+function twig(p,x,y,dir,length) {
+  stroke(p,x,y+6,x+dir*15,y,2,'#583e32');
+  const end=x+dir*length;
+  stroke(p,x+dir*15,y,end,y,2,'#67432d');
+  stroke(p,end-dir*3,y,end+dir*4,y-4,1,'#805235');
+  p.oval(end+dir*5,y-5,3,1.5,'#4e8438');
+  p.oval(end+dir*7,y-6,2,1,'#abc944');
+  p.oval(end+dir*2,y+2,3,1.5,'#629633');
+}
+function branches(p) {
+  twig(p,56,34,1,42);
+  twig(p,272,29,-1,59);
+  twig(p,286,82,-1,60);
+  stroke(p,46,46,100,44,3,'#603e30');
+  stroke(p,100,44,116,38,3,'#603e30');
+  twig(p,104,37,1,42);
+}
+function draw(p,visitors,t) {
+  for(const b of visitors){
+    p.scaled(b.x,b.y,1,pen=>{
+      if(b.left) pen.g.scale(-1,1);
+      sprites[b.id].draw(pen,t,b);
+    });
+  }
+}
+module.exports={branches,draw};
+
+},
+"./park-growth": function(module, require) {
+'use strict';
+const {SQUIRREL,DOVE,months}=require('./catalog');
+
+// 三個沒有取食的月份，或一個有取食的月份，增加一個常駐位置。
+// 既有存檔只承接當時已開放的位置，不重新推算歷史月份。
+const interval=3;
+const limits={[SQUIRREL]:4,[DOVE]:6};
+const species=Object.keys(limits).map(Number);
+function progress(s,id,h) {
+  const previous=Math.min(h[id]||0,id===SQUIRREL?1:limits[id]);
+  return s.parkGrowth?.[id] ?? previous*interval;
+}
+function count(s,id,h=s.h) {
+  return Math.floor(progress(s,id,h)/interval);
+}
+function settle(s) {
+  if(s.m===months.length || s.autumn?.crisis || s.autumn?.empty) return;
+  const next={};
+  for(const id of species) {
+    const gain=s.vis[id]?interval:1;
+    next[id]=Math.min(limits[id]*interval,progress(s,id,s.h)+gain);
+  }
+  s.parkGrowth=next;
+}
+function valid(growth) {
+  return growth===undefined || (growth && typeof growth==='object' && !Array.isArray(growth) &&
+    Object.entries(growth).every(([id,n])=>Object.hasOwn(limits,id) &&
+      Number.isInteger(n) && n>=0 && n<=limits[id]*interval));
+}
+module.exports={count,settle,valid};
+
+},
+"./park-visitors": function(module, require) {
+'use strict';
+const {pet}=require('./residents');
+const journal=require('./journal');
+const visitors=Object.fromEntries([
+  require('./animals/white-eye/behavior'),
+  require('./animals/barbet/behavior'),
+  require('./animals/malayan-night-heron/behavior'),
+  require('./animals/woodpecker/behavior'),
+  require('./animals/black-bulbul/behavior'),
+  require('./animals/swinhoes-lizard/behavior'),
+  require('./animals/crested-goshawk/behavior')
+].map(b=>[b.id,b]));
+
+// 只看草地。清掉剩食不會取消當月的投放紀錄，換月後再判定。
+function quiet(s,w) {
+  if(!s.autumn?.stop[0] || s.autumn.empty || s.autumn.crisis || w.animals.some(pet)) return false;
+  if(s.drops.some(f=>f.p===0)) return false;
+  return !s.journal?.some(e=>e.type==='place' && e.place===0 && parseInt(e.date,10)===s.m);
+}
+// 不依目前分頁篩選，從池塘換月時仍須拍下公園的動物。
+function frame(s,w) {
+  return quiet(s,w) ? Object.values(visitors).map(b=>b.pose(w.time)) : [];
+}
+function hit(s,w,x,y) {
+  if(s.p) return null;
+  for(const b of frame(s,w)) {
+    if(Math.abs(x-b.x)<=b.w && y>=b.y-b.h-3 && y<=b.y+4) return b.id;
+    if(visitors[b.id].hit?.(b,x,y)) return b.id;
+  }
+  return null;
+}
+// 沿用 parkBird 事件，讓新舊存檔共用觀察紀錄與每月回顧。
+function observe(s,id) {
+  const line=visitors[id]?.note;
+  if(!line) return '';
+  if(!s.journal?.some(e=>e.type==='parkBird' && e.date===s.m+'月' && e.id===id))
+    journal.add(s,'parkBird',{id,line});
+  return line;
+}
+module.exports={frame,hit,observe};
 
 },
 "./pond-history": function(module, require) {
@@ -4241,6 +4683,8 @@ const chase=require('./chase');
 const eco=require('./ecology');
 const habitat=require('./habitat');
 const wetland=require('./wetland');
+const visitors=require('./park-visitors');
+const parkArt=require('./park-bird-art');
 const lotus=require('./lotus');
 const waterbirds=require('./waterbirds');
 const uncle = require('./uncle');
@@ -4311,6 +4755,8 @@ function renderer(canvas) {
     if (page) uncle.draw(pen,world.uncle,state.autumn?.stop[1]);
     if (!page) aunt(state.autumn?.stop[0],parkAunt.current(state,world.aunt));
     if (!page) summerArt.park(pen,state,world.time);
+    const guests=page ? [] : visitors.frame(state,world);
+    if(guests.length) parkArt.branches(pen);
     const drops = state.drops.filter(f=>f.p===page);
     const paint = sprites(pen, world.time);
     if (page && !shore) for (const food of drops) drawFood(pen,food);
@@ -4327,6 +4773,7 @@ function renderer(canvas) {
       chase.draw(pen,paint,shot);
     }
     if(shore) waterbirds(pen,shore,world.time,world.catch);
+    if(guests.length) parkArt.draw(pen,guests,world.time);
     if (drag?.progress!==undefined) {
       const x=Math.max(2,Math.min(288,Math.round(drag.a.x)-15));
       const y=Math.max(2,Math.round(drag.a.y)-43);
@@ -4785,6 +5232,7 @@ const art={
   dog:require('./animals/dog/art'),
   sparrow:require('./animals/sparrow/art'),
   oriole:require('./animals/oriole/art'),
+  dove:require('./animals/dove/art'),
   pigeon:require('./animals/pigeon/art'),
   squirrel:require('./animals/squirrel/art'),
   koi:require('./animals/koi/art'),
@@ -4818,6 +5266,7 @@ module.exports=sprites;
 "./state": function(module, require) {
 "use strict";
 const journal=require('./journal');
+const growth=require('./park-growth');
 
 const {
   months,
@@ -4939,6 +5388,7 @@ function advance(state, pair) {
     if (dogs.includes(id)) state.fed=true;
   }
   care.restrictGrowth(state);
+  growth.settle(state);
   // The annual review shows the residents from the last visit.
   if (state.m===months.length) state.finalResidents={...state.h};
   for (const id of Object.keys(state.vis)) state.h[id] = Math.min(6,(state.h[id] || 0) + 1);
@@ -4972,9 +5422,11 @@ const {
   start, resumeMarch, continueYear
 } = require('./state');
 const residents=require('./residents');
+const growth=require('./park-growth');
 const {routes,scenes}=require('./summer');
 const {
   months,
+  species,
   foods
 } = require('./catalog');
 const key = 'parkFlock1';
@@ -5019,7 +5471,7 @@ function valid(s) {
       && s.huntCast.cat.i===0 && count(s.huntCast.cat.j) && s.huntCast.cat.j<=17
       && (s.huntCast.dog===null || (record(s.huntCast.dog) && [1,2,3].includes(s.huntCast.dog.i)
         && count(s.huntCast.dog.j) && s.huntCast.dog.j<=14))))
-    && validCare(s)
+    && validCare(s) && growth.valid(s.parkGrowth)
     && (s.m<=6 || s.care)
     && (s.autumn===undefined ? s.m<=6 : (record(s.autumn) && record(s.autumn.talks)
       && ['trust','stop','rest'].every(k=>Array.isArray(s.autumn[k]) && s.autumn[k].length===2)
@@ -5036,7 +5488,8 @@ function valid(s) {
     && (s.harmfulMeals===undefined || (record(s.harmfulMeals) && Object.values(s.harmfulMeals).every(n=>count(n) && n<=3)))
     && (s.acute===undefined || record(s.acute))
     && (s.deceased===undefined || record(s.deceased))
-    && (s.newlyLost===undefined || (Array.isArray(s.newlyLost) && s.newlyLost.every(k=>typeof k==='string' && /^[0-8]\/\d+$/.test(k))))
+    && (s.newlyLost===undefined || (Array.isArray(s.newlyLost) && s.newlyLost.every(k=>
+      typeof k==='string' && /^(0|[1-9]\d*)\/\d+$/.test(k) && !!species[k.split('/')[0]])))
     && (s.exposure===undefined || (record(s.exposure) && Object.values(s.exposure).every(count)))
     && (s.exposedToday===undefined || record(s.exposedToday))
     && (s.servings===undefined || count(s.servings))
@@ -5616,6 +6069,7 @@ const {arrivals,behavior}=require('./animals/registry');
 const {fishLost}=require('./losses');
 const {FISH}=require('./catalog');
 const eco=require('./ecology');
+const growth=require('./park-growth');
 const lifetime=190;
 
 // Each species enters in a short burst. All piles share the same set of
@@ -5642,7 +6096,9 @@ function attract(state,world,animal,servings=state.drops) {
         return interest && f.age>=rule.wait+(interest===1?12:0);
       });
       if(!ready.length || world.time<world.due[id]) continue;
-      const limit=rule.limit+(state.h[id]||0)*2;
+      // 自然常駐的個體不能占滿原本供臨時訪客使用的位置。
+      const residentSlots=state.parkGrowth?.[id]===undefined?0:growth.count(state,id);
+      const limit=rule.limit+Math.max(residentSlots,(state.h[id]||0)*2);
       const occupied=new Set(world.animals.filter(a=>a.i===id).map(a=>a.j));
       const incoming=[];
       for(let j=0;j<limit && incoming.length<rule.batch;j++) {
