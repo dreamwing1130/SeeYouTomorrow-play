@@ -1038,9 +1038,9 @@ function ready(a,frame) {
   return (a.placedUntil ?? 0)<=time;
 }
 function act(a,frame) {
-  const {time,world,state,swim}=frame;
+  const {time,world,swim}=frame;
   const food=frame.foodFor(a);
-  if(!food && !a.temp && state.p && world.uncle.left) {
+  if(!food && !a.temp && world.uncle.left) {
     swim(a,world.animals,time,world.uncle);
     frame.uncleFeed(a,world.uncle,time);
     return;
@@ -2114,16 +2114,17 @@ function ensureVisits(s) {
 }
 function line(s,p,world){
   if(p===1) return uncle.talk(s,world);
-  if(s.m<7 || p!==0) return '';
+  if(p!==0) return '';
   if(stopped(s,p)) return '「明天還坐老位子喔，我幫你留。」';
-  if(s.autumn.empty || s.autumn.crisis) return '阿姨捏著紙袋，朝長椅底下看了好久。';
+  if(s.autumn?.empty || s.autumn?.crisis) return '阿姨捏著紙袋，朝長椅底下看了好久。';
+  if(s.m<7) return require('./summer').aunt(s);
   return [
     '「我不餵，牠們會餓啊。」','「以前坐在這兒，麻雀吵得我電話都聽不清。」','「你聽，這個紙袋的聲音，牠們認得。」',
     '「前陣子下雨，我在這裡坐到天黑才回家。」','「風這麼大，坐過來一點。」阿姨拍了拍長椅。','「好快喔。明天又要換一本日曆了。」'
   ][s.m-7];
 }
 function canTalk(s,p){
-  return !s.done && s.m>=1 && s.m<=12 && (p===1 || (p===0 && s.m>=7)) &&
+  return !s.done && s.m>=1 && s.m<=12 && (p===1 || p===0) &&
     !stopped(s,p) && s.autumn?.talks[s.m+'/'+p]===undefined;
 }
 function options(s,p) {
@@ -2131,7 +2132,8 @@ function options(s,p) {
   if(s.photos.length>=2) ids.push(1);
   ids.push(2);
   if(p===0 && s.mayRoad) ids.push(3);
-  return [...ids,4,5];
+  if(p===1 || s.m>=2) ids.push(4);
+  return [...ids,5];
 }
 function talk(s,p,id){
   if(!canTalk(s,p) || !options(s,p).includes(id)) return line(s,p);
@@ -2186,12 +2188,13 @@ function arrive(s,animals){
     s.lowOxygen=false;
     if(a.rest[1]>=2) a.clearedFish=[...oxygenVictims(s)];
   }
-  a.crisis=s.m===12 && months(s)>=4 && !!fed(s,11);
+  // 舊存檔保留 crisis、empty 欄位。疾病及清場只影響公園。
+  a.crisis=s.m===12 && months(s,0)>=4 && !!fed(s,11,0);
   if(a.rest[0]>=2 && !a.crisis) {
     if(Object.keys(s.deceased||{}).some(who=>who.startsWith(SPARROW+'/'))) a.returned=true;
     if(s.m===12 && s.deceased?.[ORIOLE+'/0']) a.newOriole=true;
   }
-  // The December collapse has already affected the birds and the pond.
+  // Each habitat has its own thresholds.
   // Cats and dogs still outside can be placed until the final settlement.
   const parkCrisis=months(s,0)>=3 && fed(s,s.m-1,0);
   const pondCrisis=s.m===11 && months(s,1)>=3 && fed(s,10,1) && water(s)===3;
@@ -2202,10 +2205,10 @@ function arrive(s,animals){
     if(pet(x)){
       if(!a.crisis && pets.length>1 && s.m>=11 && x===pets[(s.seed+s.m)%pets.length]) lose(s,x,'age');
     } else if(x.i===FISH){
-      if(a.crisis || pondCrisis) lose(s,x,'oxygen');
+      if(pondCrisis) lose(s,x,'oxygen');
     } else if(a.crisis || (parkCrisis && birdLoss(x))) lose(s,x,'outbreak');
   }
-  if(a.crisis || pondCrisis){
+  if(pondCrisis){
     s.pollution=36;s.murky=true;s.greyFish??=false;school.freeze(s);
   }
 }
@@ -2215,8 +2218,9 @@ function closeYear(s,animals){
   s.autumn.empty=true;
 }
 function intro(s){
-  if(s.autumn.empty) return '長椅還在。池塘還在。你搖了搖袋子，沒有任何動靜。';
-  if(s.autumn.crisis) return '十二月。長椅旁沒有鳥叫，池面也靜了下來。';
+  if(s.autumn.empty) return '長椅還在。你搖了搖袋子，草地上沒有任何動靜。';
+  if(s.autumn.crisis) return '十二月。長椅旁沒有鳥叫，草地上靜悄悄的。';
+  if(s.m===8 && stopped(s,0)) return '八月。阿姨空著手坐在長椅上，抬頭看著樹梢。';
   if(s.m<=9) return ['七月。阿姨往旁邊挪了一點，空出半張長椅。','八月。紙袋一響，阿姨抬起了頭。','九月。長椅的影子，已經碰到步道了。'][s.m-7];
   if(months(s,0)>=3 && fed(s,s.m-1,0)) return '長椅前的草地被踩出一圈泥。';
   if(s.autumn.newOriole) return '十二月。一抹黃色掠過樹梢。';
@@ -2227,7 +2231,7 @@ function intro(s){
 function ending(s){
   const a=s.autumn;
   if(a.empty && s.care.animals.length) return ['明天見。','你知道去哪裡找牠們了。可是，樹上的聲音呢？'];
-  if(a.empty) return ['明天見。','可是，明天要跟誰見呢？'];
+  if(a.empty) return ['明天見。',school.living(s).length?'池面還有水紋。你回頭望了一眼空蕩蕩的長椅。':'可是，明天要跟誰見呢？'];
   if(s.care.bankrupt) return ['月底的帳單','你把收據一張張攤在桌上。門那頭，傳來爪子扒著門板的聲音。'];
   if(a.stop.some((v,p)=>v && !a.rest[p] && a.talks['12/'+p]===4)) {
     return ['明年見',!school.living(s).length?'阿伯把袋子收好。你們在池邊等到天黑，水面沒有動靜。':
@@ -2286,7 +2290,7 @@ module.exports=function careUI({element,button,show,illustration}){
       const home=route==='home';
       const pets=care.eligible(world,s);
       show(element('h3',home?'接誰回家？':'替誰聯絡收容中心？'),
-        element('p',home?'每隻每月照護費 '+care.monthlyFee+' 元，從接回家的當月算起。':'中心回覆，這次有空位。入所後可以探望，不收月費。'),
+        element('p',home?'每隻每月照護費 '+care.monthlyFee+' 元，全家每月最多 '+care.monthlyCap+' 元，從接回家的當月算起。':'中心回覆，這次有空位。入所後可以探望，不收月費。'),
         ...pets.map(a=>button(name(a),()=>confirm(route,a))),
         ...(!home && pets.length>1?[button('全部送往中心',()=>confirm(route))]:[]),
         element('p'),button('回到聯絡單',menu));
@@ -2323,7 +2327,7 @@ const {active,key,name,pet,placed}=require('./residents');
 const journal=require('./journal');
 
 const routes={street:'留在公園',shelter:'聯絡收容中心',home:'自己收養'};
-const monthlyFee=100;
+const monthlyFee=100,monthlyCap=150;
 // The original June save only stored a single route for the whole group.
 // Keep that choice for the June replay. Later decisions belong to individuals.
 function group(s,route,until=s.m) {
@@ -2370,7 +2374,7 @@ function restrictGrowth(s) {
 }
 function bill(s,extra=0) {
   const count=group(s,'home').animals.length+extra;
-  const due=monthlyFee*count, debt=s.care?.debt||0;
+  const due=Math.min(monthlyCap,monthlyFee*count), debt=s.care?.debt||0;
   return {count,due,debt,balance:s.money-due-debt};
 }
 function settle(s) {
@@ -2406,7 +2410,7 @@ function visit(s,route=s.care.route) {
     '你在櫃檯簽到。「我今天來看'+list+'。」';
   return '你把聯絡單折起來，坐回長椅。';
 }
-module.exports={routes,monthlyFee,group,names,eligible,choose,outsideMeals,restrictGrowth,bill,settle,repay,receipt,visit};
+module.exports={routes,monthlyFee,monthlyCap,group,names,eligible,choose,outsideMeals,restrictGrowth,bill,settle,repay,receipt,visit};
 
 },
 "./catalog": function(module, require) {
@@ -2967,7 +2971,7 @@ function priority(a,f) {
 // not the number of feedings that trigger eutrophication.
 const school=require('./school');
 const {eutrophic}=school;
-function feedPond(s) {
+function feedPond(s,atClose=false) {
   s.pondFeedings++;
   if (!eutrophic(s)) return;
   school.freeze(s);
@@ -2981,11 +2985,10 @@ function feedPond(s) {
   for(const j of victims) {
     const who=FISH+'/'+j;
     (s.newlyLost??=[]).push(who);
-    journal.add(s,'death',{who,cause:'oxygen',line:'池塘優養化後持續投餵，水中嚴重缺氧。累計投餵 '+s.pondFeedings+' 次時，這尾魚停止了呼吸。'});
+    journal.add(s,'death',{who,cause:'oxygen',...(atClose?{date:journal.settlement(s)}:{}),line:'池塘優養化後持續投餵，水中嚴重缺氧。累計投餵 '+s.pondFeedings+' 次時，這尾魚停止了呼吸。'});
   }
 }
 function water(s) {
-  if(s.autumn?.empty || s.autumn?.crisis) return 3;
   const load=s.pollution ?? (s.murky?10:0);
   if (eutrophic(s)) return load>=22 ? 3 : 2;
   return load>=10 ? 1 : 0;
@@ -3038,8 +3041,11 @@ function eat(s,a,f) {
   addHarm(s,a,harm);
 }
 function settleMonth(s) {
-  s.newlyLost=(s.journal||[]).filter(e=>e.encounter && e.type==='death'
-    && e.place===0 && e.date===s.m+'月').map(e=>e.who);
+  // 快速換月補撒的最後一把也可能造成缺氧，保留剛才的死亡通知。
+  s.newlyLost=(s.journal||[]).filter(e=>e.type==='death' && (
+    (e.encounter && e.place===0 && e.date===s.m+'月') ||
+    (e.cause==='oxygen' && e.date===journal.settlement(s))
+  )).map(e=>e.who);
   function record(who,cause) {
     journal.death(s,who,cause);
     s.newlyLost.push(who);
@@ -3162,7 +3168,7 @@ function pond(s,w,focused) {
 }
 function tick(s,w,focused) {
   if(s.p || s.done || s.autumn?.crisis || s.autumn?.empty) pursuit.stop(w);
-  if(s.done || s.autumn?.crisis || s.autumn?.empty) return '';
+  if(s.done || (!s.p && (s.autumn?.crisis || s.autumn?.empty))) return '';
   return s.p ? pond(s,w,focused) : park(s,w,focused);
 }
 module.exports={tick};
@@ -3250,8 +3256,10 @@ function spawn(state) {
   for (const j of school.residents(state)) animals.push(animal(FISH, ...fishPosition(j,state.m,channel), j));
   for(const a of animals) if(residents.pet(a)) a.j=residents.current(state,a.i,a.j).j;
   for(const slot of returningSlots(state)) animals.push(animal(...slot));
-  const present=state.autumn?.empty?[]:animals.filter(a=>
-    (!state.autumn?.crisis || residents.pet(a)) && !eco.absent(state,a.i,a.j) && !summer.placed(state,a));
+  const present=animals.filter(a=>{
+    if(!a.p && (state.autumn?.empty || (state.autumn?.crisis && !residents.pet(a)))) return false;
+    return !eco.absent(state,a.i,a.j) && !summer.placed(state,a);
+  });
   for(const a of present) {
     eco.refresh(state,a);
     forAnimal(a).onSpawn?.(a);
@@ -3280,7 +3288,7 @@ function tick(state, world, focused=null, action=null) {
   const servings=pile ? [...state.drops,pile] : state.drops;
   attract(state,world,animal,servings);
   uncle.tick(state,world.uncle);
-  if(!state.autumn?.empty && !state.autumn?.crisis && school.eutrophic(state) && !world.surface) {
+  if(school.eutrophic(state) && !world.surface) {
     world.surface=true;
     world.animals=world.animals.filter(a=>!a.p || !a.temp);
     for(const j of school.residents(state)) {
@@ -3755,7 +3763,7 @@ function draw(pen,s,w,page){
     return;
   }
   pond(pen,s,w.time);
-  if(!a || a.empty || a.crisis || recovery(s)) return;
+  if(!a || recovery(s)) return;
   for(let i=0;i<a.rest[1]*6;i++){
     const x=8+(i*73)%304,y=156+(i*17)%18;
     pen.oval(x,y,7,2,'#549548');
@@ -3817,7 +3825,7 @@ module.exports=function interactions(game,{ui,view,update,end,toolbar}) {
       if (!remaining(state,game.selected)) game.selected=null;
       const reaction=require('./autumn').breakPromise(state,state.p);
       if(reaction) return update(reaction);
-      if(state.autumn?.empty || (state.autumn?.crisis && !world.animals.some(a=>a.p===state.p))) return update('沒有任何動靜。食物原封不動地留在那裡。');
+      if(!state.p && state.autumn?.crisis && !world.animals.some(a=>!a.p)) return update('沒有任何動靜。食物原封不動地留在那裡。');
       if (state.p && !state.autumn?.stop[1] && (state.pondFeedings===12 || (state.lostFish||0)>losses)) {
         world.quiet=world.time+45;
         return update(uncle.reaction(state));
@@ -3832,7 +3840,7 @@ module.exports=function interactions(game,{ui,view,update,end,toolbar}) {
       if (removed.spoiled) return update('清理了'+dropLabel(removed.i)+'。');
       return update('把剩下的食物清乾淨了。');
     }
-    if(state.p ? uncle.hit(x,y) : state.m>=7 && aunt.hit(x,y)) {
+    if(state.p ? uncle.hit(x,y) : aunt.hit(x,y)) {
       return ui.conversation(state,state.p,world,text=>{
         world.quiet=world.time+60;
         update(text);
@@ -4231,7 +4239,7 @@ function mount(doc, host) {
     const uncleFed=state.pondFeedings!==before;
     const playerMeals=events.filter(e=>e.food.source!=='aunt');
     const urgent=playerMeals.find(e=>isAcute(e.animal,e.food));
-    if (urgent || (uncleFed && eutrophic(state))) {
+    if (urgent || (state.p && uncleFed && eutrophic(state))) {
       update(urgent ? story.feeding(urgent) : uncle.reaction(state));
       world.quiet=world.time+45;
     } else if (world.eventLine) {
@@ -5346,8 +5354,7 @@ const {rested}=require('./pond-history');
 // surface when the water turns green. They never reuse a koi's identity.
 const tilapia=j=>j===100 || j===101;
 const fishName=j=>tilapia(j)?'吳郭魚':'錦鯉';
-const eutrophic=s=>s.autumn?.empty || s.autumn?.crisis ||
-  (s.pondFeedings>=12 && !(s.autumn?.rest[1]>=2) && !rested(s));
+const eutrophic=s=>s.pondFeedings>=12 && !(s.autumn?.rest[1]>=2) && !rested(s);
 function residents(s) {
   const count=s.koiCount??(4+2*((s.finalResidents||s.h)[FISH]||0));
   const slots=Array.from({length:count},(_,j)=>j);
@@ -5531,6 +5538,7 @@ function start(seed = Math.floor(Math.random() * 0x100000000)) {
     bag: foods.map((_, i) => i === 0 ? 1 : 0),
     drops: [],
     pondFeedings: 0,
+    uncleLastMonth: 0,
     dogs: 1,
     fed: false,
     met: {},
@@ -5566,7 +5574,7 @@ function placeFood(state, id, x, y, spoiled=false) {
     age: 0
   });
   if(state.autumn) state.autumn.rest[state.p]=0;
-  if (state.p===1 && !state.autumn?.empty && !state.autumn?.crisis) eco.feedPond(state);
+  if (state.p===1) eco.feedPond(state);
   journal.foodEvent(state,'place',state.drops.at(-1),{x,y});
   return true;
 }
@@ -5620,6 +5628,7 @@ function advance(state, pair) {
   if (state.m===6 && !state.care) care.choose(state,null,'street');
   const before=groupSize(state);
   state.photos.push(pair);
+  require('./uncle').settle(state);
   // 玩家餵食已由 bite 計入。阿姨的食物只合併當月實際進食的個體。
   // 與玩家共用每月一次的成長標記，公園訪客沿用物種登錄表。
   for (const e of state.journal||[]) {
@@ -5735,6 +5744,7 @@ function valid(s) {
     && (s.exposedToday===undefined || record(s.exposedToday))
     && (s.servings===undefined || count(s.servings))
     && (s.auntFeedings===undefined || count(s.auntFeedings))
+    && (s.uncleLastMonth===undefined || (count(s.uncleLastMonth) && s.uncleLastMonth<=s.m))
     && (s.pondFeedings===undefined || count(s.pondFeedings))
     && (s.pollution===undefined || count(s.pollution))
     && (s.oxygenLosses===undefined || (Array.isArray(s.oxygenLosses) && s.oxygenLosses.every(count)))
@@ -6316,15 +6326,14 @@ const lifetime=190;
 // Each species enters in a short burst. All piles share the same set of
 // individual slots, even when the player taps repeatedly between ticks.
 function attract(state,world,animal,servings=state.drops) {
-  if(state.autumn?.empty) return;
   const active=[[],[]];
   for(const f of servings) {
     if(f.n<=1) continue;
     f.age=(f.age||0)+1;
     if(f.age<=lifetime) active[f.p].push(f);
   }
-  if(state.autumn?.crisis) return;
   for(const [p,piles] of active.entries()) {
+    if(!p && (state.autumn?.crisis || state.autumn?.empty)) continue;
     if(!piles.length) {
       for(const id of arrivals[p]) delete world.due[id];
       continue;
@@ -6386,7 +6395,7 @@ function reaction(s) {
 const redLine='「小紅死了……」';
 function arrival(state) {
   if(state.m>=7 || state.autumn?.stop[1]) {
-    if(state.autumn.empty || state.autumn.crisis || !living(state).length) return '池面映著阿伯的影子。沒有魚游過來。';
+    if(!living(state).length) return '池面映著阿伯的影子。沒有魚游過來。';
     if(eco.water(state)>=2) return '一片片綠沫漂在岸邊，魚嘴貼著水面一張一合。';
     const scene=wetland.arrival(state);
     if(scene) return scene;
@@ -6405,7 +6414,7 @@ function talk(state,world) {
     return '「今天沒帶飼料。'+detail+'」';
   }
   if(state.m>=7) {
-    if(state.autumn.empty || state.autumn.crisis || !living(state).length) return '「袋子還剩半包。以前哪有吃不完的。」';
+    if(!living(state).length) return '「袋子還剩半包。以前哪有吃不完的。」';
     if(eco.water(state)>=2) return '「你看，都浮上來張嘴了，一定是餓了。」';
     return [
       '「你也常走到這一邊來喔？」','「天氣這麼熱，樹蔭都挪到對岸去了。」','「我每天都來。下雨也來。」',
@@ -6430,9 +6439,23 @@ function talk(state,world) {
   if (eco.eutrophic(state)) return u.talk++%2?'「灰灰的那兩尾是吳郭魚。你看，牠們也上來了。」':hungry;
   return lines[state.m-1][u.talk++%2];
 }
+function scatter(s,atClose=false) {
+  s.uncleLastMonth=s.m;
+  eco.feedPond(s,atClose);
+}
+// 切換場景、讀檔都不能讓已撒過的月份再補一次。玩家放的食物另計。
+function settle(s) {
+  if(s.done || s.uncleLastMonth===s.m || s.autumn?.stop[1] || !living(s).length) return;
+  // 舊檔只記總次數。如果有無法定月的阿伯撒食，這次換月避免重複補算。
+  if(s.uncleLastMonth===undefined && s.pondFeedings>(s.journal||[]).filter(e=>e.type==='place' && e.place===1).length) {
+    s.uncleLastMonth=s.m;
+    return;
+  }
+  scatter(s,true);
+}
 function tick(state,u) {
-  if (!state.p || state.done) return;
-  if(state.autumn?.stop[1] || state.autumn?.empty){u.frame=0;u.left=0;return;}
+  if (state.done) return;
+  if(state.autumn?.stop[1]){u.frame=0;u.left=0;return;}
   if (!living(state).length) {
     u.frame=0;
     u.left=0;
@@ -6442,7 +6465,7 @@ function tick(state,u) {
   if (u.frame===1) u.x=[164,150,179][u.round%3];
   if (u.frame===28) {
     u.left=6;
-    eco.feedPond(state);
+    scatter(state);
   }
   if (u.frame===115) u.left=0;
   if (u.frame>=(eco.eutrophic(state)?110:210)) {
@@ -6556,7 +6579,7 @@ function water({R},u) {
     R(x,y,2,1.5,'#ffd35f');
   }
 }
-module.exports={create,hit,arrival,reaction,redLine,talk,tick,feed,draw,water};
+module.exports={create,hit,arrival,reaction,redLine,talk,tick,settle,feed,draw,water};
 
 },
 "./waterbirds": function(module, require) {
@@ -6681,7 +6704,7 @@ function remark(s) {
 // This summary is for the current visit only. Older recaps keep their
 // original photos and dialogue, even when an agreement was reconstructed.
 function recap(s) {
-  if(!s.autumn?.stop[1] || s.autumn.crisis || s.autumn.empty) return '';
+  if(!s.autumn?.stop[1]) return '';
   const r=recovery(s);
   if(!r) return '阿伯已經停餵。這輪沒有留下約定的月份。';
   const renewal=r.since!==r.first?'，'+months[r.since-1]+'重新約好':'';
